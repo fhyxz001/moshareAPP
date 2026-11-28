@@ -4,6 +4,7 @@ import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
 import androidx.recyclerview.widget.RecyclerView
+import cc.moeshare.app.R
 import cc.moeshare.app.data.ThreadItem
 import cc.moeshare.app.databinding.ItemThreadBinding
 
@@ -32,20 +33,35 @@ class ThreadAdapter(
 
     inner class ThreadVH(private val b: ItemThreadBinding) : RecyclerView.ViewHolder(b.root) {
         fun bind(item: ThreadItem) {
+            val ctx = b.root.context
             b.tvThreadTitle.text = item.title
 
-            val badge = when {
-                item.isAnnouncement -> "公告"
-                item.isSticky -> "置顶"
-                item.isDigest -> "精华"
-                item.hasImage -> "图文"
-                else -> ""
-            }
-            if (badge.isNotEmpty()) {
-                b.tvTagBadge.visibility = View.VISIBLE
-                b.tvTagBadge.text = badge
-            } else {
-                b.tvTagBadge.visibility = View.GONE
+            when {
+                item.isAnnouncement -> {
+                    b.tvTagBadge.visibility = View.VISIBLE
+                    b.tvTagBadge.text = "公告"
+                    b.tvTagBadge.setBackgroundResource(R.drawable.bg_badge_sticky)
+                    b.tvTagBadge.setTextColor(ctx.getColor(R.color.moe_badge_sticky))
+                }
+                item.isSticky -> {
+                    b.tvTagBadge.visibility = View.VISIBLE
+                    b.tvTagBadge.text = "置顶"
+                    b.tvTagBadge.setBackgroundResource(R.drawable.bg_badge_orange)
+                    b.tvTagBadge.setTextColor(ctx.getColor(R.color.moe_accent_orange))
+                }
+                item.isDigest -> {
+                    b.tvTagBadge.visibility = View.VISIBLE
+                    b.tvTagBadge.text = "精华"
+                    b.tvTagBadge.setBackgroundResource(R.drawable.bg_badge_digest)
+                    b.tvTagBadge.setTextColor(ctx.getColor(R.color.moe_badge_digest))
+                }
+                item.hasImage -> {
+                    b.tvTagBadge.visibility = View.VISIBLE
+                    b.tvTagBadge.text = "图文"
+                    b.tvTagBadge.setBackgroundResource(R.drawable.bg_badge_teal)
+                    b.tvTagBadge.setTextColor(ctx.getColor(R.color.moe_accent_teal))
+                }
+                else -> b.tvTagBadge.visibility = View.GONE
             }
 
             if (item.categoryTag.isNotEmpty()) {
@@ -62,24 +78,24 @@ class ThreadAdapter(
                 b.tvBoardChip.visibility = View.GONE
             }
 
-            val authorLine = buildString {
-                if (item.author.isNotEmpty()) append(item.author)
-                if (item.lastTime.isNotEmpty()) {
-                    if (isNotEmpty()) append(" · ")
-                    append(item.lastTime)
-                } else if (item.authorDate.isNotEmpty()) {
-                    if (isNotEmpty()) append(" · ")
-                    append(item.authorDate)
-                }
-            }
-            b.tvThreadAuthor.text = authorLine.ifEmpty { "MoeShare" }
+            val authorName = item.author.ifEmpty { "MoeShare" }
+            b.tvAuthorBadge.text = authorName.firstOrNull()?.uppercaseChar()?.toString() ?: "M"
 
-            b.tvThreadStats.text = if (item.views.isNotEmpty() && item.views != "0") {
-                "回 ${item.replies} / 阅 ${item.views}"
+            val authorLine = buildString {
+                append(authorName)
+                val time = item.lastTime.ifEmpty { item.authorDate }
+                if (time.isNotEmpty()) append(" · $time")
+            }
+            b.tvThreadAuthor.text = authorLine
+
+            if (item.views.isNotEmpty() && item.views != "0") {
+                b.tvThreadStats.visibility = View.VISIBLE
+                b.tvThreadStats.text = "💬 ${item.replies}  👁 ${item.views}"
             } else if (item.replies.isNotEmpty() && item.replies != "0") {
-                "回复 ${item.replies}"
+                b.tvThreadStats.visibility = View.VISIBLE
+                b.tvThreadStats.text = "💬 ${item.replies}"
             } else {
-                ""
+                b.tvThreadStats.visibility = View.GONE
             }
 
             b.root.setOnClickListener { onThreadClick(item) }

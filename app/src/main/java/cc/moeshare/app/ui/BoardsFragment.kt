@@ -12,6 +12,7 @@ import cc.moeshare.app.MoeApp
 import cc.moeshare.app.data.BoardCategory
 import cc.moeshare.app.data.ForumBoard
 import cc.moeshare.app.data.MoeParser
+import cc.moeshare.app.data.SiteStats
 import cc.moeshare.app.databinding.FragmentBoardsBinding
 import cc.moeshare.app.ui.adapters.BoardAdapter
 import kotlinx.coroutines.Dispatchers
@@ -23,14 +24,19 @@ class BoardsFragment : Fragment() {
     private var _b: FragmentBoardsBinding? = null
     private val b get() = _b!!
 
-    private val adapter = BoardAdapter { board ->
-        if (board.requiresLogin && !MoeApp.instance.session.hasLoginCookie()) {
-            Toast.makeText(requireContext(), "该漫画版块需登录后浏览", Toast.LENGTH_SHORT).show()
-            (activity as? MainActivity)?.openWebLogin()
-        } else {
-            ThreadListActivity.open(requireContext(), board.fid, board.name)
+    private val adapter = BoardAdapter(
+        onBoardClick = { board ->
+            if (board.requiresLogin && !MoeApp.instance.session.hasLoginCookie()) {
+                Toast.makeText(requireContext(), "该漫画版块需登录后浏览", Toast.LENGTH_SHORT).show()
+                (activity as? MainActivity)?.openWebLogin()
+            } else {
+                ThreadListActivity.open(requireContext(), board.fid, board.name)
+            }
+        },
+        onAnnouncementClick = { ann ->
+            ThreadDetailActivity.open(requireContext(), ann.tid, ann.title)
         }
-    }
+    )
 
     override fun onCreateView(inflater: LayoutInflater, container: ViewGroup?, savedInstanceState: Bundle?): View {
         _b = FragmentBoardsBinding.inflate(inflater, container, false)
@@ -41,8 +47,7 @@ class BoardsFragment : Fragment() {
         b.recyclerBoards.layoutManager = LinearLayoutManager(requireContext())
         b.recyclerBoards.adapter = adapter
         b.swipeRefresh.setOnRefreshListener { loadBoards() }
-        // Show immediate default boards so screen is never empty while fetching
-        adapter.submitCategories(defaultInitialCategories())
+        adapter.submitHome(defaultInitialCategories(), SiteStats(), null)
         loadBoards()
     }
 
@@ -96,7 +101,7 @@ class BoardsFragment : Fragment() {
             if (res.html.isNotEmpty()) {
                 val data = withContext(Dispatchers.Default) { MoeParser.parseHome(res.html) }
                 if (data.categories.isNotEmpty()) {
-                    adapter.submitCategories(data.categories)
+                    adapter.submitHome(data.categories, data.stats, data.announcements.firstOrNull())
                 }
                 (activity as? MainActivity)?.updateSessionBadge(
                     if (data.isLoggedIn) data.username else null

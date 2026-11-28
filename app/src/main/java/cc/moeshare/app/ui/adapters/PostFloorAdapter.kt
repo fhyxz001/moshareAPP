@@ -9,6 +9,7 @@ import android.view.View
 import android.view.ViewGroup
 import android.widget.ImageView
 import android.widget.LinearLayout
+import android.widget.TextView
 import android.widget.Toast
 import androidx.core.text.HtmlCompat
 import androidx.recyclerview.widget.RecyclerView
@@ -17,6 +18,7 @@ import cc.moeshare.app.data.PostFloor
 import cc.moeshare.app.databinding.ItemPostFloorBinding
 import coil.load
 import coil.transform.CircleCropTransformation
+import coil.transform.RoundedCornersTransformation
 import com.google.android.material.button.MaterialButton
 
 class PostFloorAdapter(
@@ -51,6 +53,14 @@ class PostFloorAdapter(
             b.tvPostTime.text = post.postTime
             b.tvFloorLabel.text = post.floorLabel
 
+            if (post.floorLabel == "楼主") {
+                b.tvFloorLabel.setBackgroundResource(R.drawable.bg_badge_orange)
+                b.tvFloorLabel.setTextColor(ctx.getColor(R.color.moe_accent_orange))
+            } else {
+                b.tvFloorLabel.setBackgroundResource(R.drawable.bg_badge_muted)
+                b.tvFloorLabel.setTextColor(ctx.getColor(R.color.moe_text_secondary))
+            }
+
             if (post.avatarUrl.isNotEmpty()) {
                 b.ivAuthorAvatar.load(post.avatarUrl) {
                     placeholder(R.mipmap.ic_launcher_round)
@@ -65,10 +75,10 @@ class PostFloorAdapter(
             b.tvPostContent.text = spanned.trim()
             b.tvPostContent.movementMethod = LinkMovementMethod.getInstance()
 
-            // Inline images preview strip
             b.containerImages.removeAllViews()
             if (post.images.isNotEmpty()) {
                 b.containerImages.visibility = View.VISIBLE
+                val cornerPx = dp(ctx, 12).toFloat()
                 for (imgUrl in post.images.take(12)) {
                     val iv = ImageView(ctx).apply {
                         layoutParams = LinearLayout.LayoutParams(
@@ -76,12 +86,13 @@ class PostFloorAdapter(
                             ViewGroup.LayoutParams.WRAP_CONTENT
                         ).apply { topMargin = dp(ctx, 8) }
                         adjustViewBounds = true
-                        maxHeight = dp(ctx, 360)
+                        maxHeight = dp(ctx, 380)
                         scaleType = ImageView.ScaleType.FIT_CENTER
                         setOnClickListener { onImageClick(imgUrl) }
                     }
                     iv.load(imgUrl) {
                         crossfade(true)
+                        transformations(RoundedCornersTransformation(cornerPx))
                     }
                     b.containerImages.addView(iv)
                 }
@@ -89,19 +100,30 @@ class PostFloorAdapter(
                 b.containerImages.visibility = View.GONE
             }
 
-            // Cloud / Magnet resource copy buttons
             b.containerResources.removeAllViews()
             if (post.resourceLinks.isNotEmpty()) {
                 b.containerResources.visibility = View.VISIBLE
+                val headerTv = TextView(ctx).apply {
+                    text = "检测到资源分享链接（点击复制）"
+                    textSize = 11f
+                    setTextColor(ctx.getColor(R.color.moe_accent_teal))
+                    setPadding(dp(ctx, 4), 0, 0, dp(ctx, 4))
+                }
+                b.containerResources.addView(headerTv)
                 for (res in post.resourceLinks) {
-                    val btn = MaterialButton(ctx, null, com.google.android.material.R.attr.materialButtonOutlinedStyle).apply {
+                    val btn = MaterialButton(ctx).apply {
                         layoutParams = LinearLayout.LayoutParams(
                             ViewGroup.LayoutParams.MATCH_PARENT,
                             ViewGroup.LayoutParams.WRAP_CONTENT
                         ).apply { topMargin = dp(ctx, 4) }
-                        val codeHint = if (res.code.isNotEmpty()) " (提取码: ${res.code})" else ""
-                        text = "复制 ${res.label}$codeHint"
+                        val codeHint = if (res.code.isNotEmpty()) " · 提取码 ${res.code}" else ""
+                        text = "${res.label}$codeHint"
                         textSize = 12f
+                        cornerRadius = dp(ctx, 10)
+                        setBackgroundColor(ctx.getColor(R.color.moe_surface))
+                        setTextColor(ctx.getColor(R.color.moe_text_primary))
+                        setIconResource(R.drawable.ic_copy)
+                        setIconTintResource(R.color.moe_accent_teal)
                         setOnClickListener {
                             val cm = ctx.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
                             val copyText = if (res.code.isNotEmpty()) "${res.url} 提取码: ${res.code}" else res.url

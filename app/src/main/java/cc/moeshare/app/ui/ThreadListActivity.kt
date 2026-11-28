@@ -42,9 +42,9 @@ class ThreadListActivity : AppCompatActivity() {
     private var totalPages: Int = 1
     private var currentBaseUrl: String = ""
 
-    private val subBoardAdapter = BoardAdapter { sub ->
+    private val subBoardAdapter = BoardAdapter(onBoardClick = { sub ->
         open(this, sub.fid, sub.name)
-    }
+    })
 
     private val threadAdapter = ThreadAdapter { item ->
         ThreadDetailActivity.open(this, item.tid, item.title)
