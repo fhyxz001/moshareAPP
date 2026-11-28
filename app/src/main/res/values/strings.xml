@@ -2,7 +2,5 @@
 <resources>
     <string name="app_name">萌享 MoeShare</string>
     <string name="tab_boards">版块</string>
-    <string name="tab_feed">动态</string>
-    <string name="tab_search">搜索</string>
     <string name="tab_profile">我的</string>
 </resources>

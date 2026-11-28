@@ -1,0 +1,59 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:orientation="vertical"
+    android:padding="18dp">
+
+    <com.google.android.material.materialswitch.MaterialSwitch
+        android:id="@+id/switchBangumiEnabled"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:checked="true"
+        android:text="使用 Bangumi API 快速匹配海报封面"
+        android:textColor="@color/moe_text_primary"
+        android:textSize="13.5sp" />
+
+    <TextView
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="10dp"
+        android:text="Bangumi API 地址（支持自定义反代 / 镜像）："
+        android:textColor="@color/moe_text_secondary"
+        android:textSize="12sp" />
+
+    <EditText
+        android:id="@+id/etBangumiApiBase"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="6dp"
+        android:background="@color/moe_surface_alt"
+        android:hint="https://api.bgm.tv"
+        android:inputType="textUri"
+        android:padding="10dp"
+        android:singleLine="true"
+        android:textColor="@color/moe_text_primary"
+        android:textSize="13sp" />
+
+    <TextView
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="12dp"
+        android:text="Access Token（可选，用于提高限额或查看受限条目）："
+        android:textColor="@color/moe_text_secondary"
+        android:textSize="12sp" />
+
+    <EditText
+        android:id="@+id/etBangumiToken"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="6dp"
+        android:background="@color/moe_surface_alt"
+        android:hint="留空则匿名访问公共接口"
+        android:inputType="text"
+        android:padding="10dp"
+        android:singleLine="true"
+        android:textColor="@color/moe_text_primary"
+        android:textSize="13sp" />
+
+</LinearLayout>

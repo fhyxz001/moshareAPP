@@ -42,7 +42,7 @@ class ThreadListActivity : AppCompatActivity() {
     private var currentPage: Int = 1
     private var totalPages: Int = 1
     private var currentBaseUrl: String = ""
-    private var isWaterfall: Boolean = true
+    private var isWaterfall: Boolean = false
 
     private val subBoardAdapter = BoardAdapter(onBoardClick = { sub ->
         open(this, sub.fid, sub.name)
@@ -131,7 +131,10 @@ class ThreadListActivity : AppCompatActivity() {
         val url = buildPageUrl(page)
         val showSkeleton = threadAdapter.itemCount == 0 && subBoardAdapter.itemCount == 0
         if (showSkeleton) {
-            ResponsiveUtils.setSkeletonVisible(b.skeletonOverlay.root, true)
+            ResponsiveUtils.setSkeletonVisible(
+                if (isWaterfall) b.skeletonOverlay.root else b.skeletonListOverlay.root,
+                true
+            )
         } else {
             b.swipeRefresh.isRefreshing = true
         }
@@ -142,6 +145,7 @@ class ThreadListActivity : AppCompatActivity() {
             val res = MoeApp.instance.session.fetchHtml(url)
             b.swipeRefresh.isRefreshing = false
             ResponsiveUtils.setSkeletonVisible(b.skeletonOverlay.root, false)
+            ResponsiveUtils.setSkeletonVisible(b.skeletonListOverlay.root, false)
 
             if (res.needsChallenge) {
                 b.cardNotice.visibility = View.VISIBLE

@@ -5,14 +5,6 @@
         android:icon="@drawable/ic_forum"
         android:title="@string/tab_boards" />
     <item
-        android:id="@+id/nav_feed"
-        android:icon="@drawable/ic_feed"
-        android:title="@string/tab_feed" />
-    <item
-        android:id="@+id/nav_search"
-        android:icon="@drawable/ic_search"
-        android:title="@string/tab_search" />
-    <item
         android:id="@+id/nav_profile"
         android:icon="@drawable/ic_person"
         android:title="@string/tab_profile" />

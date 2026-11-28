@@ -8,34 +8,22 @@ import androidx.recyclerview.widget.StaggeredGridLayoutManager
 import cc.moeshare.app.R
 import cc.moeshare.app.data.BoardCategory
 import cc.moeshare.app.data.ForumBoard
-import cc.moeshare.app.data.SiteStats
-import cc.moeshare.app.data.ThreadItem
 import cc.moeshare.app.databinding.ItemBoardBinding
 import cc.moeshare.app.databinding.ItemBoardCategoryBinding
-import cc.moeshare.app.databinding.ItemHomeHeroBinding
 
 sealed class BoardListRow {
-    data class Hero(val stats: SiteStats, val announcement: ThreadItem?) : BoardListRow()
     data class Header(val title: String) : BoardListRow()
     data class Board(val board: ForumBoard, val categoryId: String) : BoardListRow()
 }
 
 class BoardAdapter(
-    private val onBoardClick: (ForumBoard) -> Unit,
-    private val onAnnouncementClick: ((ThreadItem) -> Unit)? = null
+    private val onBoardClick: (ForumBoard) -> Unit
 ) : RecyclerView.Adapter<RecyclerView.ViewHolder>() {
 
     private val items = mutableListOf<BoardListRow>()
 
-    fun submitHome(
-        categories: List<BoardCategory>,
-        stats: SiteStats? = null,
-        announcement: ThreadItem? = null
-    ) {
+    fun submitCategories(categories: List<BoardCategory>) {
         items.clear()
-        if (stats != null) {
-            items.add(BoardListRow.Hero(stats, announcement))
-        }
         for (cat in categories) {
             items.add(BoardListRow.Header(cat.title))
             for (b in cat.boards) {
@@ -45,12 +33,7 @@ class BoardAdapter(
         notifyDataSetChanged()
     }
 
-    fun submitCategories(categories: List<BoardCategory>) {
-        submitHome(categories, null, null)
-    }
-
     override fun getItemViewType(position: Int): Int = when (items[position]) {
-        is BoardListRow.Hero -> 0
         is BoardListRow.Header -> 1
         is BoardListRow.Board -> 2
     }
@@ -58,7 +41,6 @@ class BoardAdapter(
     override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): RecyclerView.ViewHolder {
         val inflater = LayoutInflater.from(parent.context)
         return when (viewType) {
-            0 -> HeroVH(ItemHomeHeroBinding.inflate(inflater, parent, false))
             1 -> HeaderVH(ItemBoardCategoryBinding.inflate(inflater, parent, false))
             else -> BoardVH(ItemBoardBinding.inflate(inflater, parent, false))
         }
@@ -68,7 +50,6 @@ class BoardAdapter(
 
     override fun onBindViewHolder(holder: RecyclerView.ViewHolder, position: Int) {
         when (val row = items[position]) {
-            is BoardListRow.Hero -> (holder as HeroVH).bind(row.stats, row.announcement)
             is BoardListRow.Header -> (holder as HeaderVH).bind(row.title)
             is BoardListRow.Board -> (holder as BoardVH).bind(row.board, row.categoryId)
         }
@@ -78,26 +59,7 @@ class BoardAdapter(
         super.onViewAttachedToWindow(holder)
         val lp = holder.itemView.layoutParams
         if (lp is StaggeredGridLayoutManager.LayoutParams) {
-            lp.isFullSpan = holder is HeroVH || holder is HeaderVH
-        }
-    }
-
-    inner class HeroVH(private val b: ItemHomeHeroBinding) : RecyclerView.ViewHolder(b.root) {
-        fun bind(stats: SiteStats, announcement: ThreadItem?) {
-            b.tvStatToday.text = stats.todayPosts
-            b.tvStatYesterday.text = stats.yesterdayPosts
-            b.tvStatTopics.text = stats.totalTopics
-            b.tvStatOnline.text = "在线 ${stats.onlineUsers}"
-
-            if (announcement != null) {
-                b.layoutAnnouncement.visibility = View.VISIBLE
-                b.tvAnnouncementTitle.text = announcement.title
-                b.layoutAnnouncement.setOnClickListener {
-                    onAnnouncementClick?.invoke(announcement)
-                }
-            } else {
-                b.layoutAnnouncement.visibility = View.GONE
-            }
+            lp.isFullSpan = holder is HeaderVH
         }
     }
 

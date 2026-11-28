@@ -79,8 +79,6 @@ class MainActivity : AppCompatActivity() {
         if (target == null) {
             target = when (itemId) {
                 R.id.nav_boards -> BoardsFragment()
-                R.id.nav_feed -> FeedFragment()
-                R.id.nav_search -> SearchFragment()
                 R.id.nav_profile -> ProfileFragment()
                 else -> BoardsFragment()
             }

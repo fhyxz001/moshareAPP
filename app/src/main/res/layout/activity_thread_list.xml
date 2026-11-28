@@ -182,6 +182,11 @@
             android:id="@+id/skeletonOverlay"
             layout="@layout/view_thread_skeleton"
             android:visibility="gone" />
+
+        <include
+            android:id="@+id/skeletonListOverlay"
+            layout="@layout/view_thread_list_skeleton"
+            android:visibility="gone" />
     </FrameLayout>
 
     <View

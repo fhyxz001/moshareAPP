@@ -9,10 +9,10 @@ import androidx.fragment.app.Fragment
 import androidx.lifecycle.lifecycleScope
 import androidx.recyclerview.widget.GridLayoutManager
 import cc.moeshare.app.MoeApp
+import cc.moeshare.app.R
 import cc.moeshare.app.data.BoardCategory
 import cc.moeshare.app.data.ForumBoard
 import cc.moeshare.app.data.MoeParser
-import cc.moeshare.app.data.SiteStats
 import cc.moeshare.app.databinding.FragmentBoardsBinding
 import cc.moeshare.app.ui.adapters.BoardAdapter
 import kotlinx.coroutines.Dispatchers
@@ -24,6 +24,8 @@ class BoardsFragment : Fragment() {
     private var _b: FragmentBoardsBinding? = null
     private val b get() = _b!!
 
+    private var lastLoadedLoggedIn: Boolean? = null
+
     private val adapter = BoardAdapter(
         onBoardClick = { board ->
             if (board.requiresLogin && !MoeApp.instance.session.hasLoginCookie()) {
@@ -32,9 +34,6 @@ class BoardsFragment : Fragment() {
             } else {
                 ThreadListActivity.open(requireContext(), board.fid, board.name)
             }
-        },
-        onAnnouncementClick = { ann ->
-            ThreadDetailActivity.open(requireContext(), ann.tid, ann.title)
         }
     )
 
@@ -60,14 +59,18 @@ class BoardsFragment : Fragment() {
                 else -> 1
             }
         }
+        b.swipeRefresh.setColorSchemeResources(R.color.moe_accent_orange, R.color.moe_accent_teal)
         b.swipeRefresh.setOnRefreshListener { loadBoards() }
-        adapter.submitHome(defaultInitialCategories(), SiteStats(), null)
+        adapter.submitCategories(defaultInitialCategories())
         loadBoards()
     }
 
     override fun onResume() {
         super.onResume()
-        loadBoards()
+        val loggedIn = MoeApp.instance.session.hasLoginCookie()
+        if (lastLoadedLoggedIn != null && lastLoadedLoggedIn != loggedIn) {
+            loadBoards()
+        }
     }
 
     private fun defaultInitialCategories(): List<BoardCategory> {
@@ -114,8 +117,9 @@ class BoardsFragment : Fragment() {
 
             if (res.html.isNotEmpty()) {
                 val data = withContext(Dispatchers.Default) { MoeParser.parseHome(res.html) }
+                lastLoadedLoggedIn = data.isLoggedIn || MoeApp.instance.session.hasLoginCookie()
                 if (data.categories.isNotEmpty()) {
-                    adapter.submitHome(data.categories, data.stats, data.announcements.firstOrNull())
+                    adapter.submitCategories(data.categories)
                 }
                 (activity as? MainActivity)?.updateSessionBadge(
                     if (data.isLoggedIn) data.username else null

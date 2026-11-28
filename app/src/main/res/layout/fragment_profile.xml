@@ -239,6 +239,16 @@
                     app:strokeColor="@color/moe_accent_teal" />
 
                 <com.google.android.material.button.MaterialButton
+                    android:id="@+id/btnBangumiSettings"
+                    style="@style/Widget.Material3.Button.OutlinedButton"
+                    android:layout_width="match_parent"
+                    android:layout_height="48dp"
+                    android:layout_marginTop="8dp"
+                    android:text="Bangumi 封面 API 设置"
+                    app:cornerRadius="12dp"
+                    app:strokeColor="@color/moe_accent_orange" />
+
+                <com.google.android.material.button.MaterialButton
                     android:id="@+id/btnToggleTheme"
                     style="@style/Widget.Material3.Button.OutlinedButton"
                     android:layout_width="match_parent"

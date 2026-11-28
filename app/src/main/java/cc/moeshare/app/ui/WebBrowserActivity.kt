@@ -84,7 +84,6 @@ class WebBrowserActivity : AppCompatActivity() {
                 CookieManager.getInstance().flush()
                 val ck = CookieManager.getInstance().getCookie("https://moeshare.cc").orEmpty()
                 if (url?.contains("login.php") == false && ck.contains("8017a_winduser=")) {
-                    MoeApp.instance.session.reloadOriginAnchor()
                     MoeApp.instance.session.onSessionChanged?.invoke()
                 }
             }
@@ -112,7 +111,7 @@ class WebBrowserActivity : AppCompatActivity() {
     private fun syncAndFinish() {
         CookieManager.getInstance().flush()
         ThreadPreviewCache.clearAll()
-        MoeApp.instance.session.reloadOriginAnchor()
+        MoeApp.instance.session.syncSessionAfterWebLogin()
         MoeApp.instance.session.onSessionChanged?.invoke()
         finish()
     }

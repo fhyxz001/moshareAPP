@@ -41,7 +41,10 @@ class WebSessionManager(private val appContext: Context) {
         private const val KEY_COOKIE = "saved_cookie"
         private const val KEY_UA = "saved_ua"
         private const val KEY_DARK_MODE = "ui_dark_mode_v2"
-        private const val KEY_WATERFALL_MODE = "thread_waterfall_mode"
+        private const val KEY_WATERFALL_MODE = "thread_waterfall_mode_v2"
+        private const val KEY_BANGUMI_ENABLED = "bangumi_cover_enabled"
+        private const val KEY_BANGUMI_API_BASE = "bangumi_api_base"
+        private const val KEY_BANGUMI_TOKEN = "bangumi_api_token"
         private const val ORIGIN_URL = "https://moeshare.cc/simple/"
     }
 
@@ -82,10 +85,25 @@ class WebSessionManager(private val appContext: Context) {
         prefs.edit().putBoolean(KEY_DARK_MODE, enabled).apply()
     }
 
-    fun isWaterfallMode(): Boolean = prefs.getBoolean(KEY_WATERFALL_MODE, true)
+    fun isWaterfallMode(): Boolean = prefs.getBoolean(KEY_WATERFALL_MODE, false)
 
     fun setWaterfallMode(enabled: Boolean) {
         prefs.edit().putBoolean(KEY_WATERFALL_MODE, enabled).apply()
+    }
+
+    fun isBangumiCoverEnabled(): Boolean = prefs.getBoolean(KEY_BANGUMI_ENABLED, true)
+
+    fun getBangumiApiBase(): String =
+        BangumiClient.normalizeApiBase(prefs.getString(KEY_BANGUMI_API_BASE, BangumiClient.DEFAULT_API_BASE).orEmpty())
+
+    fun getBangumiToken(): String = prefs.getString(KEY_BANGUMI_TOKEN, "").orEmpty().trim()
+
+    fun saveBangumiSettings(enabled: Boolean, apiBase: String, token: String) {
+        prefs.edit()
+            .putBoolean(KEY_BANGUMI_ENABLED, enabled)
+            .putString(KEY_BANGUMI_API_BASE, BangumiClient.normalizeApiBase(apiBase))
+            .putString(KEY_BANGUMI_TOKEN, token.trim())
+            .apply()
     }
 
     fun getSavedCookieRaw(): String = prefs.getString(KEY_COOKIE, "").orEmpty()
@@ -167,8 +185,8 @@ class WebSessionManager(private val appContext: Context) {
                 wv.webViewClient = object : WebViewClient() {
                     override fun onPageFinished(view: WebView?, url: String?) {
                         super.onPageFinished(view, url)
-                        if (url != null && url.startsWith("https://") && !deferred.isCompleted) {
-                            deferred.complete(true)
+                        if (url != null && url.startsWith("https://")) {
+                            pageReadyDeferred?.let { if (!it.isCompleted) it.complete(true) }
                         }
                     }
 
@@ -178,8 +196,8 @@ class WebSessionManager(private val appContext: Context) {
                         error: WebResourceError?
                     ) {
                         super.onReceivedError(view, request, error)
-                        if (request?.isForMainFrame == true && !deferred.isCompleted) {
-                            deferred.complete(false)
+                        if (request?.isForMainFrame == true) {
+                            pageReadyDeferred?.let { if (!it.isCompleted) it.complete(false) }
                         }
                     }
                 }
@@ -193,6 +211,19 @@ class WebSessionManager(private val appContext: Context) {
             pageReadyDeferred
         }
         return@withLock withTimeoutOrNull(12_000L) { ready?.await() } ?: false
+    }
+
+    fun syncSessionAfterWebLogin() {
+        mainHandler.post {
+            val wv = webView
+            val url = wv?.url.orEmpty()
+            wv?.settings?.userAgentString = getEffectiveUserAgent()
+            if (wv == null || !url.startsWith("https://moeshare.cc") || pageReadyDeferred?.isCompleted != true) {
+                val deferred = CompletableDeferred<Boolean>()
+                pageReadyDeferred = deferred
+                wv?.loadUrl(ORIGIN_URL)
+            }
+        }
     }
 
     fun reloadOriginAnchor() {

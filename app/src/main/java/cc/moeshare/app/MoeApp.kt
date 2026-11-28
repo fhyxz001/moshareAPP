@@ -32,6 +32,7 @@ class MoeApp : Application(), ImageLoaderFactory {
         val okHttp = OkHttpClient.Builder()
             .cookieJar(object : CookieJar {
                 override fun saveFromResponse(url: HttpUrl, cookies: List<Cookie>) {
+                    if (!url.host.endsWith("moeshare.cc")) return
                     val cm = CookieManager.getInstance()
                     for (c in cookies) {
                         cm.setCookie(url.toString(), c.toString())
@@ -39,6 +40,7 @@ class MoeApp : Application(), ImageLoaderFactory {
                 }
 
                 override fun loadForRequest(url: HttpUrl): List<Cookie> {
+                    if (!url.host.endsWith("moeshare.cc")) return emptyList()
                     val raw = CookieManager.getInstance().getCookie(url.toString()).orEmpty()
                     if (raw.isEmpty()) return emptyList()
                     return raw.split(";").mapNotNull { part ->
@@ -54,11 +56,13 @@ class MoeApp : Application(), ImageLoaderFactory {
                 }
             })
             .addInterceptor { chain ->
-                val req = chain.request().newBuilder()
+                val reqUrl = chain.request().url
+                val builder = chain.request().newBuilder()
                     .header("User-Agent", session.getEffectiveUserAgent())
-                    .header("Referer", "https://moeshare.cc/")
-                    .build()
-                chain.proceed(req)
+                if (reqUrl.host.endsWith("moeshare.cc")) {
+                    builder.header("Referer", "https://moeshare.cc/")
+                }
+                chain.proceed(builder.build())
             }
             .build()
 
