@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="Theme.MoeShare" parent="Theme.Material3.DayNight.NoActionBar">
+        <item name="colorPrimary">@color/moe_accent_orange</item>
+        <item name="colorOnPrimary">#FFFFFF</item>
+        <item name="colorSecondary">@color/moe_accent_teal</item>
+        <item name="colorOnSecondary">#FFFFFF</item>
+        <item name="android:colorBackground">@color/moe_bg</item>
+        <item name="colorSurface">@color/moe_surface</item>
+        <item name="colorOnSurface">@color/moe_text_primary</item>
+        <item name="android:statusBarColor">@color/moe_header_bg</item>
+        <item name="android:navigationBarColor">@color/moe_nav_bg</item>
+    </style>
+
+    <style name="Theme.MoeShare.Fullscreen" parent="Theme.Material3.DayNight.NoActionBar">
+        <item name="android:windowBackground">#000000</item>
+        <item name="android:statusBarColor">#000000</item>
+        <item name="android:navigationBarColor">#000000</item>
+    </style>
+</resources>

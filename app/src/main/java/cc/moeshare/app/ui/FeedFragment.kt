@@ -1,0 +1,101 @@
+package cc.moeshare.app.ui
+
+import android.os.Bundle
+import android.view.LayoutInflater
+import android.view.View
+import android.view.ViewGroup
+import androidx.fragment.app.Fragment
+import androidx.lifecycle.lifecycleScope
+import androidx.recyclerview.widget.LinearLayoutManager
+import cc.moeshare.app.MoeApp
+import cc.moeshare.app.R
+import cc.moeshare.app.data.MoeParser
+import cc.moeshare.app.databinding.FragmentFeedBinding
+import cc.moeshare.app.ui.adapters.ThreadAdapter
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+
+class FeedFragment : Fragment() {
+
+    private var _b: FragmentFeedBinding? = null
+    private val b get() = _b!!
+
+    private var currentUrl = "https://moeshare.cc/searcher.php?sch_time=newatc"
+
+    private val adapter = ThreadAdapter { item ->
+        ThreadDetailActivity.open(requireContext(), item.tid, item.title)
+    }
+
+    override fun onCreateView(inflater: LayoutInflater, container: ViewGroup?, savedInstanceState: Bundle?): View {
+        _b = FragmentFeedBinding.inflate(inflater, container, false)
+        return b.root
+    }
+
+    override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
+        b.recyclerFeed.layoutManager = LinearLayoutManager(requireContext())
+        b.recyclerFeed.adapter = adapter
+
+        b.chipGroupFeed.setOnCheckedStateChangeListener { _, checkedIds ->
+            val id = checkedIds.firstOrNull() ?: return@setOnCheckedStateChangeListener
+            currentUrl = when (id) {
+                R.id.chipNew -> "https://moeshare.cc/searcher.php?sch_time=newatc"
+                R.id.chipToday -> "https://moeshare.cc/searcher.php?sch_time=today"
+                R.id.chipDigest -> "https://moeshare.cc/searcher.php?digest=1"
+                R.id.chipQna -> "https://moeshare.cc/thread-htm-fid-9.html"
+                else -> "https://moeshare.cc/searcher.php?sch_time=newatc"
+            }
+            loadFeed()
+        }
+
+        b.btnNoticeLogin.setOnClickListener {
+            (activity as? MainActivity)?.openWebLogin()
+        }
+
+        b.swipeRefresh.setOnRefreshListener { loadFeed() }
+        loadFeed()
+    }
+
+    private fun loadFeed() {
+        val binding = _b ?: return
+        binding.swipeRefresh.isRefreshing = true
+        binding.cardNotice.visibility = View.GONE
+
+        viewLifecycleOwner.lifecycleScope.launch {
+            val res = MoeApp.instance.session.fetchHtml(currentUrl)
+            if (_b == null) return@launch
+            binding.swipeRefresh.isRefreshing = false
+
+            if (res.needsChallenge) {
+                binding.cardNotice.visibility = View.VISIBLE
+                binding.tvNoticeText.text = "当前请求触发了 Cloudflare 验证，请点击下方按钮完成验证后自动同步。"
+                return@launch
+            }
+
+            if (currentUrl.contains("thread-htm-fid-")) {
+                val parsed = withContext(Dispatchers.Default) { MoeParser.parseThreadList(res.html) }
+                if (parsed.noticeMessage != null && parsed.threads.isEmpty()) {
+                    binding.cardNotice.visibility = View.VISIBLE
+                    binding.tvNoticeText.text = parsed.noticeMessage
+                    adapter.submitList(emptyList())
+                } else {
+                    adapter.submitList(parsed.threads)
+                }
+            } else {
+                val (items, notice) = withContext(Dispatchers.Default) { MoeParser.parseSearchResults(res.html) }
+                if (notice != null && items.isEmpty()) {
+                    binding.cardNotice.visibility = View.VISIBLE
+                    binding.tvNoticeText.text = notice
+                    adapter.submitList(emptyList())
+                } else {
+                    adapter.submitList(items)
+                }
+            }
+        }
+    }
+
+    override fun onDestroyView() {
+        super.onDestroyView()
+        _b = null
+    }
+}
