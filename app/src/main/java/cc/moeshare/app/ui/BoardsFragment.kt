@@ -44,15 +44,22 @@ class BoardsFragment : Fragment() {
     }
 
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
-        val span = ResponsiveUtils.gridSpanCount(requireContext())
+        val span = ResponsiveUtils.boardSpanCount(requireContext())
         val glm = GridLayoutManager(requireContext(), span)
         glm.spanSizeLookup = object : GridLayoutManager.SpanSizeLookup() {
             override fun getSpanSize(position: Int): Int {
-                return if (adapter.getItemViewType(position) == 2) 1 else span
+                return if (adapter.getItemViewType(position) == 2) 1 else glm.spanCount
             }
         }
         b.recyclerBoards.layoutManager = glm
         b.recyclerBoards.adapter = adapter
+        ResponsiveUtils.attachResponsiveSpan(b.recyclerBoards, glm) { wDp ->
+            when {
+                wDp >= 840 -> 3
+                wDp >= 420 -> 2
+                else -> 1
+            }
+        }
         b.swipeRefresh.setOnRefreshListener { loadBoards() }
         adapter.submitHome(defaultInitialCategories(), SiteStats(), null)
         loadBoards()

@@ -84,11 +84,18 @@ class ThreadListActivity : AppCompatActivity() {
         glm.spanSizeLookup = object : GridLayoutManager.SpanSizeLookup() {
             override fun getSpanSize(position: Int): Int {
                 val subCount = subBoardAdapter.itemCount
-                return if (position < subCount && subBoardAdapter.getItemViewType(position) != 2) span else 1
+                return if (position < subCount && subBoardAdapter.getItemViewType(position) != 2) glm.spanCount else 1
             }
         }
         b.recyclerThreads.layoutManager = glm
         b.recyclerThreads.adapter = concatAdapter
+        ResponsiveUtils.attachResponsiveSpan(b.recyclerThreads, glm) { wDp ->
+            when {
+                wDp >= 960 -> 3
+                wDp >= 600 -> 2
+                else -> 1
+            }
+        }
         b.swipeRefresh.setOnRefreshListener { loadPage(currentPage) }
 
         previewLoader = ThreadPreviewLoader(lifecycleScope) { tid, imgs ->

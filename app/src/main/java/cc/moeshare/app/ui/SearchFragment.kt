@@ -36,8 +36,16 @@ class SearchFragment : Fragment() {
 
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         val span = ResponsiveUtils.gridSpanCount(requireContext())
-        b.recyclerSearch.layoutManager = GridLayoutManager(requireContext(), span)
+        val glm = GridLayoutManager(requireContext(), span)
+        b.recyclerSearch.layoutManager = glm
         b.recyclerSearch.adapter = adapter
+        ResponsiveUtils.attachResponsiveSpan(b.recyclerSearch, glm) { wDp ->
+            when {
+                wDp >= 960 -> 3
+                wDp >= 600 -> 2
+                else -> 1
+            }
+        }
         previewLoader = ThreadPreviewLoader(viewLifecycleOwner.lifecycleScope) { tid, imgs ->
             if (_b != null) adapter.updatePreviewImages(tid, imgs)
         }
