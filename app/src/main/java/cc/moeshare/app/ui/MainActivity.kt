@@ -18,7 +18,7 @@ class MainActivity : AppCompatActivity() {
         super.onCreate(savedInstanceState)
         b = ActivityMainBinding.inflate(layoutInflater)
         setContentView(b.root)
-        ResponsiveUtils.setupEdgeToEdge(this, b.topHeader, b.bottomNav)
+        ResponsiveUtils.setupEdgeToEdge(this, b.headerContent, b.bottomNav)
 
         updateSessionBadge()
         MoeApp.instance.session.onSessionChanged = {
@@ -38,10 +38,16 @@ class MainActivity : AppCompatActivity() {
             switchTab(item.itemId)
             true
         }
+        b.bottomNav.setOnItemReselectedListener { }
 
-        if (savedInstanceState == null) {
-            switchTab(R.id.nav_boards)
-        }
+        val targetTab = savedInstanceState?.getInt("current_tab_id", R.id.nav_boards) ?: R.id.nav_boards
+        currentTabId = targetTab
+        switchTab(targetTab)
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        outState.putInt("current_tab_id", currentTabId)
     }
 
     override fun onResume() {

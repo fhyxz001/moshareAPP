@@ -12,10 +12,6 @@ import androidx.recyclerview.widget.RecyclerView
 
 object ResponsiveUtils {
 
-    /**
-     * Compact board cards look great in 2 columns on 7.0" wide phones (e.g. Mate 70 Air ~440-480dp)
-     * and 3 columns on landscape/tablet widths.
-     */
     fun boardSpanCount(context: Context): Int {
         val widthDp = context.resources.configuration.screenWidthDp
         return when {
@@ -25,10 +21,6 @@ object ResponsiveUtils {
         }
     }
 
-    /**
-     * Thread cards (with wide cover previews) stay 1 column on portrait phones (up to 599dp)
-     * and switch to 2-3 columns in landscape / foldable / tablet widths.
-     */
     fun gridSpanCount(context: Context): Int {
         val widthDp = context.resources.configuration.screenWidthDp
         return when {
@@ -38,10 +30,6 @@ object ResponsiveUtils {
         }
     }
 
-    /**
-     * Dynamically adapts GridLayoutManager spanCount when window width changes
-     * (rotation, split-screen, or HarmonyOS floating windows).
-     */
     fun attachResponsiveSpan(
         recyclerView: RecyclerView,
         glm: GridLayoutManager,
@@ -53,16 +41,16 @@ object ResponsiveUtils {
                 val widthDp = (widthPx / v.resources.displayMetrics.density).toInt()
                 val newSpan = computeSpan(widthDp)
                 if (glm.spanCount != newSpan) {
-                    glm.spanCount = newSpan
+                    v.post {
+                        if (glm.spanCount != newSpan) {
+                            glm.spanCount = newSpan
+                        }
+                    }
                 }
             }
         }
     }
 
-    /**
-     * Constrain long-form reading / profile columns on wide screens (>= 680dp)
-     * so lines stay centered and comfortable while remaining full-width on Mate 70 Air portrait.
-     */
     fun applyReadableWidthPadding(view: View, baseHorizontalPx: Int) {
         val widthDp = view.resources.configuration.screenWidthDp
         if (widthDp >= 680) {
@@ -78,16 +66,16 @@ object ResponsiveUtils {
 
     fun setupEdgeToEdge(
         activity: Activity,
-        topView: View,
+        topContentView: View,
         bottomView: View? = null
     ) {
         WindowCompat.setDecorFitsSystemWindows(activity.window, false)
-        val initialTopPad = topView.paddingTop
-        val initialLeftPad = topView.paddingLeft
-        val initialRightPad = topView.paddingRight
+        val initialTopPad = topContentView.paddingTop
+        val initialLeftPad = topContentView.paddingLeft
+        val initialRightPad = topContentView.paddingRight
         val initialBottomPad = bottomView?.paddingBottom ?: 0
 
-        ViewCompat.setOnApplyWindowInsetsListener(topView) { v, insets ->
+        ViewCompat.setOnApplyWindowInsetsListener(topContentView) { v, insets ->
             val safe = insets.getInsets(
                 WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout()
             )

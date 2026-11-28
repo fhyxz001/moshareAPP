@@ -55,7 +55,7 @@ class ThreadDetailActivity : AppCompatActivity() {
         super.onCreate(savedInstanceState)
         b = ActivityThreadDetailBinding.inflate(layoutInflater)
         setContentView(b.root)
-        ResponsiveUtils.setupEdgeToEdge(this, b.topHeader, b.bottomBar)
+        ResponsiveUtils.setupEdgeToEdge(this, b.headerContent, b.bottomBar)
 
         val basePad = resources.getDimensionPixelSize(R.dimen.page_padding)
         ResponsiveUtils.applyReadableWidthPadding(b.recyclerPosts, basePad)

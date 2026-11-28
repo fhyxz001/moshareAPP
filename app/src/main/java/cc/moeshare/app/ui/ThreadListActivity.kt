@@ -63,7 +63,7 @@ class ThreadListActivity : AppCompatActivity() {
         super.onCreate(savedInstanceState)
         b = ActivityThreadListBinding.inflate(layoutInflater)
         setContentView(b.root)
-        ResponsiveUtils.setupEdgeToEdge(this, b.topHeader, b.pagerBar)
+        ResponsiveUtils.setupEdgeToEdge(this, b.headerContent, b.pagerBar)
 
         fid = intent.getStringExtra(EXTRA_FID) ?: "9"
         val title = intent.getStringExtra(EXTRA_TITLE) ?: "版块"
