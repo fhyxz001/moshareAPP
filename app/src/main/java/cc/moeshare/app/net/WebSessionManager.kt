@@ -18,8 +18,12 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
+import okhttp3.FormBody
+import okhttp3.OkHttpClient
+import okhttp3.Request
 import org.json.JSONObject
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicLong
 
 data class FetchResult(
@@ -50,6 +54,14 @@ class WebSessionManager(private val appContext: Context) {
 
     var onSessionChanged: (() -> Unit)? = null
 
+    private val fallbackOkHttp: OkHttpClient by lazy {
+        OkHttpClient.Builder()
+            .connectTimeout(15, TimeUnit.SECONDS)
+            .readTimeout(20, TimeUnit.SECONDS)
+            .followRedirects(true)
+            .build()
+    }
+
     val defaultUserAgent: String by lazy {
         try {
             WebSettings.getDefaultUserAgent(appContext)
@@ -72,13 +84,11 @@ class WebSessionManager(private val appContext: Context) {
     fun getSavedCookieRaw(): String = prefs.getString(KEY_COOKIE, "").orEmpty()
 
     fun getCurrentCookies(): String {
-        val cm = CookieManager.getInstance()
-        return cm.getCookie("https://moeshare.cc").orEmpty()
+        return CookieManager.getInstance().getCookie("https://moeshare.cc").orEmpty()
     }
 
     fun hasLoginCookie(): Boolean {
-        val ck = getCurrentCookies()
-        return ck.contains("8017a_winduser=")
+        return getCurrentCookies().contains("8017a_winduser=")
     }
 
     fun restoreSavedCookiesIfAny() {
@@ -125,8 +135,8 @@ class WebSessionManager(private val appContext: Context) {
 
     @SuppressLint("SetJavaScriptEnabled")
     private suspend fun ensureEngineReady(): Boolean = initMutex.withLock {
-        val existing = webView
-        if (existing != null && pageReadyDeferred?.isCompleted == true) {
+        val currentUrl = withContext(Dispatchers.Main) { webView?.url.orEmpty() }
+        if (webView != null && pageReadyDeferred?.isCompleted == true && currentUrl.startsWith("https://")) {
             return@withLock true
         }
         val ready = withContext(Dispatchers.Main) {
@@ -140,7 +150,6 @@ class WebSessionManager(private val appContext: Context) {
                 wv.settings.apply {
                     javaScriptEnabled = true
                     domStorageEnabled = true
-                    databaseEnabled = true
                     userAgentString = getEffectiveUserAgent()
                     loadsImagesAutomatically = false
                     blockNetworkImage = true
@@ -151,7 +160,7 @@ class WebSessionManager(private val appContext: Context) {
                 wv.webViewClient = object : WebViewClient() {
                     override fun onPageFinished(view: WebView?, url: String?) {
                         super.onPageFinished(view, url)
-                        if (!deferred.isCompleted) {
+                        if (url != null && url.startsWith("https://") && !deferred.isCompleted) {
                             deferred.complete(true)
                         }
                     }
@@ -169,6 +178,10 @@ class WebSessionManager(private val appContext: Context) {
                 }
                 webView = wv
                 wv.loadUrl(ORIGIN_URL)
+            } else if (!currentUrl.startsWith("https://")) {
+                val deferred = CompletableDeferred<Boolean>()
+                pageReadyDeferred = deferred
+                webView?.loadUrl(ORIGIN_URL)
             }
             pageReadyDeferred
         }
@@ -177,26 +190,43 @@ class WebSessionManager(private val appContext: Context) {
 
     fun reloadOriginAnchor() {
         mainHandler.post {
+            val deferred = CompletableDeferred<Boolean>()
+            pageReadyDeferred = deferred
             webView?.settings?.userAgentString = getEffectiveUserAgent()
             webView?.loadUrl(ORIGIN_URL)
         }
     }
 
-    suspend fun fetchHtml(url: String): FetchResult {
-        return executeFetch(url, "GET", null)
-    }
+    suspend fun fetchHtml(url: String): FetchResult = executeFetch(url, "GET", null)
 
-    suspend fun postForm(url: String, fields: Map<String, String>): FetchResult {
-        return executeFetch(url, "POST", fields)
-    }
+    suspend fun postForm(url: String, fields: Map<String, String>): FetchResult =
+        executeFetch(url, "POST", fields)
 
     private suspend fun executeFetch(
         url: String,
         method: String,
         fields: Map<String, String>?
     ): FetchResult {
-        ensureEngineReady()
+        val ready = ensureEngineReady()
         val absUrl = MoeParser.resolveUrl(url)
+        val relPath = MoeParser.toRelativePath(absUrl)
+
+        if (ready) {
+            val wvResult = fetchViaWebView(relPath, absUrl, method, fields)
+            if (wvResult.error == null && (wvResult.html.isNotEmpty() || wvResult.needsChallenge)) {
+                return wvResult
+            }
+        }
+        // Fallback to OkHttp using CookieManager cookies if WebView JS fetch failed
+        return fetchViaOkHttp(absUrl, method, fields)
+    }
+
+    private suspend fun fetchViaWebView(
+        relPath: String,
+        absUrl: String,
+        method: String,
+        fields: Map<String, String>?
+    ): FetchResult {
         val reqId = "req_${reqCounter.getAndIncrement()}"
         val deferred = CompletableDeferred<FetchResult>()
         pendingRequests[reqId] = deferred
@@ -208,10 +238,12 @@ class WebSessionManager(private val appContext: Context) {
             "undefined"
         }
 
+        // Resolve relative path against window.location.origin to avoid moeshare.cc vs www.moeshare.cc CORS!
         val js = """
             (function() {
                 var id = ${JSONObject.quote(reqId)};
-                var target = ${JSONObject.quote(absUrl)};
+                var rel = ${JSONObject.quote(relPath)};
+                var target = new URL(rel, window.location.origin).href;
                 fetch(target, {
                     method: ${JSONObject.quote(method)},
                     credentials: 'include',
@@ -237,20 +269,54 @@ class WebSessionManager(private val appContext: Context) {
             }
         }
 
-        val result = withTimeoutOrNull(20_000L) { deferred.await() }
+        val result = withTimeoutOrNull(18_000L) { deferred.await() }
         if (result == null) {
             pendingRequests.remove(reqId)
-            return FetchResult("", absUrl, 0, false, "请求超时，请检查网络或 Cloudflare 验证")
+            return FetchResult("", absUrl, 0, false, "WebView 请求超时")
         }
         return result
+    }
+
+    private suspend fun fetchViaOkHttp(
+        absUrl: String,
+        method: String,
+        fields: Map<String, String>?
+    ): FetchResult = withContext(Dispatchers.IO) {
+        try {
+            val cookie = getCurrentCookies().ifEmpty { getSavedCookieRaw() }
+            val reqBuilder = Request.Builder()
+                .url(absUrl)
+                .header("User-Agent", getEffectiveUserAgent())
+                .header("Referer", MoeParser.BASE_URL)
+            if (cookie.isNotEmpty()) {
+                reqBuilder.header("Cookie", cookie)
+            }
+            if (method == "POST" && fields != null) {
+                val form = FormBody.Builder().apply {
+                    for ((k, v) in fields) add(k, v)
+                }.build()
+                reqBuilder.post(form)
+            }
+            fallbackOkHttp.newCall(reqBuilder.build()).execute().use { resp ->
+                val body = resp.body?.string().orEmpty()
+                val challenge = MoeParser.isCloudflareChallenge(body)
+                FetchResult(
+                    html = body,
+                    finalUrl = resp.request.url.toString(),
+                    statusCode = resp.code,
+                    needsChallenge = challenge
+                )
+            }
+        } catch (e: Throwable) {
+            FetchResult("", absUrl, 0, false, "网络请求失败: ${e.message}")
+        }
     }
 
     private inner class JsBridge {
         @JavascriptInterface
         fun onResult(reqId: String, status: Int, finalUrl: String, html: String) {
             val d = pendingRequests.remove(reqId) ?: return
-            val challenge = (status == 403 || status == 503) && MoeParser.isCloudflareChallenge(html)
-                || MoeParser.isCloudflareChallenge(html)
+            val challenge = MoeParser.isCloudflareChallenge(html)
             d.complete(
                 FetchResult(
                     html = html,

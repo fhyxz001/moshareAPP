@@ -3,6 +3,7 @@ package cc.moeshare.app.ui
 import android.content.Context
 import android.content.Intent
 import android.os.Bundle
+import android.view.View
 import android.widget.EditText
 import android.widget.Toast
 import androidx.appcompat.app.AlertDialog
@@ -57,6 +58,10 @@ class ThreadDetailActivity : AppCompatActivity() {
         b.btnOpenWeb.setOnClickListener {
             WebBrowserActivity.open(this, threadUrl(currentPage), b.tvTitle.text.toString())
         }
+        b.btnNoticeWeb.setOnClickListener {
+            WebBrowserActivity.open(this, threadUrl(currentPage), b.tvTitle.text.toString())
+        }
+        b.btnNoticeRetry.setOnClickListener { loadThread(currentPage) }
 
         b.recyclerPosts.layoutManager = LinearLayoutManager(this)
         b.recyclerPosts.adapter = adapter
@@ -75,17 +80,19 @@ class ThreadDetailActivity : AppCompatActivity() {
 
     private fun loadThread(page: Int) {
         b.swipeRefresh.isRefreshing = true
+        b.cardNotice.visibility = View.GONE
         lifecycleScope.launch {
             val res = MoeApp.instance.session.fetchHtml(threadUrl(page))
             b.swipeRefresh.isRefreshing = false
 
             if (res.needsChallenge) {
-                Toast.makeText(this@ThreadDetailActivity, "触发 Cloudflare 验证，正在打开网页", Toast.LENGTH_SHORT).show()
-                WebBrowserActivity.open(this@ThreadDetailActivity, threadUrl(page), "安全验证")
+                b.cardNotice.visibility = View.VISIBLE
+                b.tvNoticeText.text = "触发 Cloudflare 验证，请点击「原网页打开 / 登录」完成验证后刷新。"
                 return@launch
             }
             if (res.html.isEmpty()) {
-                Toast.makeText(this@ThreadDetailActivity, res.error ?: "加载失败", Toast.LENGTH_SHORT).show()
+                b.cardNotice.visibility = View.VISIBLE
+                b.tvNoticeText.text = res.error ?: "帖子加载失败，请重试或使用原网页打开。"
                 return@launch
             }
 
@@ -100,8 +107,9 @@ class ThreadDetailActivity : AppCompatActivity() {
             b.btnPrevPage.isEnabled = currentPage > 1
             b.btnNextPage.isEnabled = currentPage < totalPages
 
-            if (parsed.noticeMessage != null && parsed.posts.isEmpty()) {
-                Toast.makeText(this@ThreadDetailActivity, parsed.noticeMessage, Toast.LENGTH_LONG).show()
+            if (parsed.posts.isEmpty()) {
+                b.cardNotice.visibility = View.VISIBLE
+                b.tvNoticeText.text = parsed.noticeMessage ?: "暂无可解析的楼层内容，可尝试点击原网页查看。"
             }
             adapter.submitList(parsed.posts)
             b.recyclerPosts.scrollToPosition(0)

@@ -21,7 +21,7 @@ class FeedFragment : Fragment() {
     private var _b: FragmentFeedBinding? = null
     private val b get() = _b!!
 
-    private var currentUrl = "https://moeshare.cc/searcher.php?sch_time=newatc"
+    private var currentUrl = "https://moeshare.cc/thread-htm-fid-9.html"
 
     private val adapter = ThreadAdapter { item ->
         ThreadDetailActivity.open(requireContext(), item.tid, item.title)
@@ -36,6 +36,15 @@ class FeedFragment : Fragment() {
         b.recyclerFeed.layoutManager = LinearLayoutManager(requireContext())
         b.recyclerFeed.adapter = adapter
 
+        // Default to 坛娘相谈室 when guest, or 最新帖子 when logged in
+        if (MoeApp.instance.session.hasLoginCookie()) {
+            b.chipNew.isChecked = true
+            currentUrl = "https://moeshare.cc/searcher.php?sch_time=newatc"
+        } else {
+            b.chipQna.isChecked = true
+            currentUrl = "https://moeshare.cc/thread-htm-fid-9.html"
+        }
+
         b.chipGroupFeed.setOnCheckedStateChangeListener { _, checkedIds ->
             val id = checkedIds.firstOrNull() ?: return@setOnCheckedStateChangeListener
             currentUrl = when (id) {
@@ -43,7 +52,7 @@ class FeedFragment : Fragment() {
                 R.id.chipToday -> "https://moeshare.cc/searcher.php?sch_time=today"
                 R.id.chipDigest -> "https://moeshare.cc/searcher.php?digest=1"
                 R.id.chipQna -> "https://moeshare.cc/thread-htm-fid-9.html"
-                else -> "https://moeshare.cc/searcher.php?sch_time=newatc"
+                else -> "https://moeshare.cc/thread-htm-fid-9.html"
             }
             loadFeed()
         }
@@ -69,23 +78,30 @@ class FeedFragment : Fragment() {
             if (res.needsChallenge) {
                 binding.cardNotice.visibility = View.VISIBLE
                 binding.tvNoticeText.text = "当前请求触发了 Cloudflare 验证，请点击下方按钮完成验证后自动同步。"
+                adapter.submitList(emptyList())
+                return@launch
+            }
+            if (res.html.isEmpty()) {
+                binding.cardNotice.visibility = View.VISIBLE
+                binding.tvNoticeText.text = res.error ?: "加载失败，请下拉刷新重试或登录。"
+                adapter.submitList(emptyList())
                 return@launch
             }
 
             if (currentUrl.contains("thread-htm-fid-")) {
                 val parsed = withContext(Dispatchers.Default) { MoeParser.parseThreadList(res.html) }
-                if (parsed.noticeMessage != null && parsed.threads.isEmpty()) {
+                if (parsed.threads.isEmpty()) {
                     binding.cardNotice.visibility = View.VISIBLE
-                    binding.tvNoticeText.text = parsed.noticeMessage
+                    binding.tvNoticeText.text = parsed.noticeMessage ?: "暂无帖子，请下拉刷新或登录重试。"
                     adapter.submitList(emptyList())
                 } else {
                     adapter.submitList(parsed.threads)
                 }
             } else {
                 val (items, notice) = withContext(Dispatchers.Default) { MoeParser.parseSearchResults(res.html) }
-                if (notice != null && items.isEmpty()) {
+                if (items.isEmpty()) {
                     binding.cardNotice.visibility = View.VISIBLE
-                    binding.tvNoticeText.text = notice
+                    binding.tvNoticeText.text = notice ?: "全站新帖/热帖需登录后查看。"
                     adapter.submitList(emptyList())
                 } else {
                     adapter.submitList(items)

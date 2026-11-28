@@ -28,6 +28,15 @@ object MoeParser {
         return BASE_URL + trimmed.trimStart('/')
     }
 
+    fun toRelativePath(url: String): String {
+        val abs = resolveUrl(url)
+        return when {
+            abs.startsWith("https://moeshare.cc") -> abs.removePrefix("https://moeshare.cc").ifEmpty { "/" }
+            abs.startsWith("https://www.moeshare.cc") -> abs.removePrefix("https://www.moeshare.cc").ifEmpty { "/" }
+            else -> abs
+        }
+    }
+
     fun isCloudflareChallenge(html: String): Boolean {
         return html.contains("Just a moment...", ignoreCase = true) ||
             html.contains("_cf_chl_opt") ||
@@ -46,7 +55,6 @@ object MoeParser {
         val (uid, username) = extractAuth(html)
         val isLoggedIn = uid.isNotEmpty() || username.isNotEmpty()
 
-        // Parse site stats
         val statItems = doc.select("ul.pw_ulC li")
         var today = "-"
         var yesterday = "-"
@@ -64,7 +72,6 @@ object MoeParser {
         val onlineCount = Regex("""共\s*(\d+)\s*人在线""").find(onlineHeader)?.groupValues?.getOrNull(1) ?: "-"
         val stats = SiteStats(today, yesterday, topics, onlineCount)
 
-        // Announcements
         val announcements = doc.select("#notice0 li a").mapNotNull { a ->
             val href = a.attr("href")
             val tid = TID_REGEX.find(href)?.groupValues?.getOrNull(1) ?: return@mapNotNull null
@@ -76,9 +83,8 @@ object MoeParser {
             )
         }
 
-        // Parse categories from main index
         val categories = mutableListOf<BoardCategory>()
-        val cateDivs = doc.select("div[id^=t_]")
+        val cateDivs = doc.select("div[id^=\"t_\"]")
         for (cateDiv in cateDivs) {
             val cateId = cateDiv.id().removePrefix("t_")
             val cateTitle = cateDiv.selectFirst(".cateT a, h3 a, h3")?.text()?.trim().orEmpty()
@@ -89,7 +95,7 @@ object MoeParser {
             }
         }
 
-        // If manga category (t_1) was empty because user isn't logged in yet, provide known board shortcuts
+        // Also support simple/ fallback tree if index didn't list manga boards
         val hasMangaBoards = categories.any { it.id == "1" && it.boards.isNotEmpty() }
         if (!hasMangaBoards) {
             val fallbackManga = BoardCategory(
@@ -105,7 +111,6 @@ object MoeParser {
             }
         }
 
-        // Ensure 事务版块 exists even on partial pages
         if (categories.none { it.id == "8" }) {
             categories.add(
                 BoardCategory(
@@ -133,13 +138,14 @@ object MoeParser {
     private fun parseBoardRows(rows: List<Element>): List<ForumBoard> {
         val list = mutableListOf<ForumBoard>()
         for (tr in rows) {
-            val link = tr.selectFirst("h2.forumT a, h2 a") ?: continue
+            val link = tr.selectFirst("h2.forumT a, h2 a, th a[href*=\"fid\"]") ?: continue
             val href = link.attr("href")
             val fid = FID_REGEX.find(href)?.groupValues?.getOrNull(1)
-                ?: tr.id().removePrefix("fid_").takeIf { it.all(Char::isDigit) }
+                ?: tr.id().removePrefix("fid_").takeIf { it.isNotEmpty() && it.all(Char::isDigit) }
                 ?: continue
             val name = link.text().trim()
-            val desc = tr.selectFirst("p[id^=desc_]")?.text()?.trim().orEmpty()
+            if (name.isEmpty()) continue
+            val desc = tr.selectFirst("p[id^=\"desc_\"]")?.text()?.trim().orEmpty()
             val today = tr.selectFirst("h2 span.s2, h2 + span")?.text()?.replace(Regex("[^0-9]"), "").orEmpty()
             val numCell = tr.selectFirst("td.num")?.text()?.trim().orEmpty()
             val reLink = tr.selectFirst("td.re a.s4, td.re p a")
@@ -161,12 +167,15 @@ object MoeParser {
     }
 
     private fun defaultMangaBoards(requiresLogin: Boolean): List<ForumBoard> = listOf(
-        ForumBoard("2", "中文漫画原创区", "自制漫画分享 / 原创自由分享 / 原创内部", requiresLogin = requiresLogin),
-        ForumBoard("41", "中文实体分流区", "实体首发补档 / 二次分流 / 自由分流", requiresLogin = requiresLogin),
-        ForumBoard("37", "中文电子发布区", "繁体中文电子版 / 简体中文电子版 / 内部", requiresLogin = requiresLogin),
-        ForumBoard("3", "外文综合分享区", "原版漫画与外文综合资源", requiresLogin = requiresLogin),
-        ForumBoard("5", "汉化连载发布区", "汉化连载 / 单话汉化合集", requiresLogin = requiresLogin),
-        ForumBoard("6", "漫画研讨区", "研讨活动 / 漫画职人交流", requiresLogin = requiresLogin)
+        ForumBoard("34", "自制漫画分享区", "中文漫画原创区 · 自扫自制漫画", requiresLogin = requiresLogin),
+        ForumBoard("35", "原创自由分享区", "中文漫画原创区 · 自由分享", requiresLogin = requiresLogin),
+        ForumBoard("4", "实体首发补档区", "中文实体分流区 · 首发与补档", requiresLogin = requiresLogin),
+        ForumBoard("42", "实体二次分流区", "中文实体分流区 · 二次分流", requiresLogin = requiresLogin),
+        ForumBoard("22", "繁体中文电子版", "中文电子发布区 · 繁中电子漫画", requiresLogin = requiresLogin),
+        ForumBoard("33", "简体中文电子版", "中文电子发布区 · 简中电子漫画", requiresLogin = requiresLogin),
+        ForumBoard("46", "原版漫画分享区", "外文综合分享区 · 日/英等原版漫画", requiresLogin = requiresLogin),
+        ForumBoard("5", "汉化连载发布区", "汉化连载发布 / 单话汉化合集(14)", requiresLogin = requiresLogin),
+        ForumBoard("6", "漫画研讨区", "研讨活动专区(45) / 漫画职人交流(11)", requiresLogin = requiresLogin)
     )
 
     fun parseThreadList(html: String): ThreadListResult {
@@ -174,9 +183,12 @@ object MoeParser {
         val (uid, uname) = extractAuth(html)
         val isLoggedIn = uid.isNotEmpty() || uname.isNotEmpty()
 
-        // Detect phpwind notice/login prompt page
+        val rawThreadRows = doc.select("#ajaxtable tr.tr3, #threadlist tr.tr3")
+        val simpleLinks = doc.select("ul li a[href*=\"simple/?t\"]")
+        val subBoards = parseBoardRows(doc.select("div[id^=\"t_\"] tbody tr.tr3, tbody[id^=\"cate_\"] tr.tr3"))
+
         val notice = detectNoticeMessage(doc)
-        if (notice != null && doc.select("table#ajaxtable tr.tr3").isEmpty()) {
+        if (notice != null && rawThreadRows.isEmpty() && simpleLinks.isEmpty() && subBoards.isEmpty()) {
             return ThreadListResult(
                 boardTitle = doc.title().substringBefore(" - ").trim(),
                 subBoards = emptyList(),
@@ -194,10 +206,6 @@ object MoeParser {
             ?.takeIf { it.isNotEmpty() }
             ?: doc.title().replace("萌享|MoeShare - Powered by phpwind", "").trim()
 
-        // Sub-boards inside a category board (e.g., fid=2 has 34, 35, 13)
-        val subBoards = parseBoardRows(doc.select("div[id^=t_] tbody tr.tr3"))
-
-        // Topic types
         val topicTypes = doc.select("div.pw_ulA > ul > li a").map { a ->
             TopicFilter(
                 label = a.text().trim(),
@@ -206,7 +214,6 @@ object MoeParser {
             )
         }
 
-        // Tabs (全部 / 精华 / 投票)
         val tabs = doc.select("div.tabA ul li a").map { a ->
             TopicFilter(
                 label = a.text().trim(),
@@ -215,7 +222,12 @@ object MoeParser {
             )
         }
 
-        val threads = parseThreadsFromRows(doc.select("table#ajaxtable tr.tr3"))
+        val threads = if (rawThreadRows.isNotEmpty()) {
+            parseThreadsFromRows(rawThreadRows)
+        } else {
+            parseSimpleThreads(doc)
+        }
+
         val (curPage, totalPages) = parsePagination(doc)
 
         return ThreadListResult(
@@ -230,19 +242,36 @@ object MoeParser {
         )
     }
 
+    private fun parseSimpleThreads(doc: Document): List<ThreadItem> {
+        return doc.select("ul li").mapNotNull { li ->
+            val a = li.selectFirst("a[href*=\"simple/?t\"]") ?: return@mapNotNull null
+            val href = a.attr("href")
+            val tid = TID_REGEX.find(href)?.groupValues?.getOrNull(1) ?: return@mapNotNull null
+            val repliesText = li.selectFirst("span.smalltxt")?.text().orEmpty()
+            val replies = Regex("""\d+""").find(repliesText)?.value ?: "0"
+            ThreadItem(
+                tid = tid,
+                title = a.text().trim(),
+                url = resolveUrl("read-htm-tid-$tid.html"),
+                replies = replies
+            )
+        }
+    }
+
     fun parseSearchResults(html: String): Pair<List<ThreadItem>, String?> {
         val doc = Jsoup.parse(html, BASE_URL)
         val notice = detectNoticeMessage(doc)
-        val rows = doc.select("table tr.tr3")
+        val rows = doc.select("#ajaxtable tr.tr3, table tr.tr3")
         val items = mutableListOf<ThreadItem>()
         for (tr in rows) {
-            val link = tr.selectFirst("a.subject_t, th a[href*=read], td.subject a[href*=read], td a[href*=tid]") ?: continue
+            val link = tr.selectFirst("a.subject_t, th a[href*=\"read\"], td.subject a[href*=\"read\"], td a[href*=\"tid\"]")
+                ?: continue
             val href = link.attr("href")
             val tid = TID_REGEX.find(href)?.groupValues?.getOrNull(1) ?: continue
             val title = link.text().trim()
             if (title.isEmpty()) continue
-            val boardName = tr.selectFirst("a[href*=thread-htm-fid], a[href*=fid=]")?.text()?.trim().orEmpty()
-            val author = tr.selectFirst("td.author a, a[href*=u.php], a[href*=u/]")?.text()?.trim().orEmpty()
+            val boardName = tr.selectFirst("a[href*=\"thread-htm-fid\"], a[href*=\"fid=\"]")?.text()?.trim().orEmpty()
+            val author = tr.selectFirst("td.author a, a[href*=\"u.php\"], a[href*=\"u/\"]")?.text()?.trim().orEmpty()
             val numTxt = tr.selectFirst("td.num")?.text()?.trim().orEmpty()
             val replies = numTxt.substringBefore("/").trim().ifEmpty { "0" }
             val views = numTxt.substringAfter("/", "").trim().ifEmpty { "0" }
@@ -268,18 +297,18 @@ object MoeParser {
         for (tr in rows) {
             val subjectTd = tr.selectFirst("td.subject") ?: continue
             val mainLink = subjectTd.selectFirst("a.subject_t")
-                ?: subjectTd.selectFirst("a[href*=read-htm-tid], a[href*=tid=]")
+                ?: subjectTd.selectFirst("a[href*=\"read-htm-tid\"], a[href*=\"tid=\"]")
                 ?: continue
             val href = mainLink.attr("href")
             val tid = TID_REGEX.find(href)?.groupValues?.getOrNull(1) ?: continue
-            val isAnnouncement = tr.selectFirst("td.icon img[src*=anc.gif]") != null
+            val isAnnouncement = tr.selectFirst("td.icon img[src*=\"anc.gif\"]") != null
 
-            // Check optional category prefix like [疑难询问] before subject_t
-            val catTag = subjectTd.selectFirst("a[href*=-type-]")?.text()?.trim().orEmpty()
+            val catTag = subjectTd.selectFirst("a[href*=\"-type-\"]")?.text()?.trim().orEmpty()
             var title = mainLink.text().trim()
             if (catTag.isNotEmpty() && title.startsWith(catTag)) {
                 title = title.removePrefix(catTag).trim()
             }
+            if (title.isEmpty()) continue
 
             val iconHtml = tr.selectFirst("td.icon")?.html().orEmpty()
             val isSticky = iconHtml.contains("headtopic_")
@@ -327,11 +356,11 @@ object MoeParser {
         val (uid, uname) = extractAuth(html)
         val isLoggedIn = uid.isNotEmpty() || uname.isNotEmpty()
         val verifyHash = VERIFY_REGEX.find(html)?.groupValues?.getOrNull(1).orEmpty()
-        val fid = FID_REGEX.find(doc.selectFirst("#breadCrumb a[href*=fid]")?.attr("href").orEmpty())
+        val fid = FID_REGEX.find(doc.selectFirst("#breadCrumb a[href*=\"fid\"]")?.attr("href").orEmpty())
             ?.groupValues?.getOrNull(1).orEmpty()
 
         val notice = detectNoticeMessage(doc)
-        val floorElements = doc.select("div.read_t[id^=readfloor_]")
+        val floorElements = doc.select("div.read_t[id^=\"readfloor_\"]")
         if (notice != null && floorElements.isEmpty()) {
             return ThreadDetailResult(
                 tid = tid,
@@ -375,21 +404,19 @@ object MoeParser {
 
             val contentEl = floorEl.selectFirst(".tpc_content") ?: return@mapNotNull null
 
-            // Clean up inline scripts/ads inside tpc_content
             val contentCopy = contentEl.clone()
             contentCopy.select("script, style").remove()
 
-            // Fix relative image and link URLs
             val images = mutableListOf<String>()
             for (img in contentCopy.select("img")) {
                 val src = img.attr("src").ifEmpty { img.attr("data-src") }
                 if (src.isNotEmpty()) {
                     val abs = resolveUrl(src)
                     img.attr("src", abs)
-                    if (!src.contains("images/post/smile/") && !src.contains("emotion/") && !abs.endsWith(".gif", true)) {
-                        images.add(abs)
-                    } else if (src.contains("attachment/") || src.contains("http")) {
-                        if (!src.contains("images/post/smile/")) images.add(abs)
+                    if (!src.contains("images/post/smile/") && !src.contains("emotion/")) {
+                        if (!abs.endsWith(".gif", true) || src.contains("attachment/")) {
+                            images.add(abs)
+                        }
                     }
                 }
             }
@@ -400,8 +427,7 @@ object MoeParser {
                 }
             }
 
-            // Detect paywall / hidden sale block
-            val payLink = contentCopy.selectFirst("a[href*=pw_ajax.php][href*=buy], a[onclick*=buy]")
+            val payLink = contentCopy.selectFirst("a[href*=\"pw_ajax.php\"][href*=\"buy\"], a[onclick*=\"buy\"]")
             val hasPayWall = payLink != null ||
                 contentCopy.select(".blockquote").any { it.text().contains("售价") || it.text().contains("购买此帖") }
 
@@ -486,7 +512,7 @@ object MoeParser {
             val m = Regex("""$label[：:\s]*([0-9.]+(?:\s*小时)?)""").find(text)
             return m?.groupValues?.getOrNull(1)?.trim() ?: "-"
         }
-        val avatar = doc.selectFirst("img[src*=attachment/upload/], .user_face img")?.attr("src")
+        val avatar = doc.selectFirst("img[src*=\"attachment/upload/\"], .user_face img")?.attr("src")
             ?.let { resolveUrl(it) }.orEmpty()
         val group = doc.selectFirst(".u_info li:contains(用户组), .user_group")?.text()
             ?.substringAfter(":")?.substringAfter("：")?.trim().orEmpty()

@@ -41,12 +41,42 @@ class BoardsFragment : Fragment() {
         b.recyclerBoards.layoutManager = LinearLayoutManager(requireContext())
         b.recyclerBoards.adapter = adapter
         b.swipeRefresh.setOnRefreshListener { loadBoards() }
+        // Show immediate default boards so screen is never empty while fetching
+        adapter.submitCategories(defaultInitialCategories())
         loadBoards()
     }
 
     override fun onResume() {
         super.onResume()
-        if (adapter.itemCount == 0) loadBoards()
+        loadBoards()
+    }
+
+    private fun defaultInitialCategories(): List<BoardCategory> {
+        val guest = !MoeApp.instance.session.hasLoginCookie()
+        return listOf(
+            BoardCategory(
+                "8",
+                "事务版块（公开）",
+                listOf(
+                    ForumBoard("9", "坛娘相谈室", "各种公告发布 / 疑难求助 / 投诉抹布"),
+                    ForumBoard("16", "自由交流区", "ACG 讨论、水区与后花园", requiresLogin = guest),
+                    ForumBoard("7", "万事屋", "求漫、悬赏与互助区", requiresLogin = guest)
+                )
+            ),
+            BoardCategory(
+                "1",
+                "漫画版块" + if (guest) " (需登录浏览)" else "",
+                listOf(
+                    ForumBoard("34", "自制漫画分享区", "中文漫画原创区 · 自扫自制", requiresLogin = guest),
+                    ForumBoard("35", "原创自由分享区", "中文漫画原创区 · 自由分享", requiresLogin = guest),
+                    ForumBoard("4", "实体首发补档区", "中文实体分流区 · 首发补档", requiresLogin = guest),
+                    ForumBoard("22", "繁体中文电子版", "中文电子发布区 · 繁中电子", requiresLogin = guest),
+                    ForumBoard("33", "简体中文电子版", "中文电子发布区 · 简中电子", requiresLogin = guest),
+                    ForumBoard("46", "原版漫画分享区", "外文综合分享区 · 原版漫画", requiresLogin = guest),
+                    ForumBoard("5", "汉化连载发布区", "汉化连载 / 单话汉化合集", requiresLogin = guest)
+                )
+            )
+        )
     }
 
     fun loadBoards() {
@@ -65,21 +95,14 @@ class BoardsFragment : Fragment() {
 
             if (res.html.isNotEmpty()) {
                 val data = withContext(Dispatchers.Default) { MoeParser.parseHome(res.html) }
-                adapter.submitCategories(data.categories)
+                if (data.categories.isNotEmpty()) {
+                    adapter.submitCategories(data.categories)
+                }
                 (activity as? MainActivity)?.updateSessionBadge(
                     if (data.isLoggedIn) data.username else null
                 )
-            } else {
-                Toast.makeText(requireContext(), res.error ?: "加载失败", Toast.LENGTH_SHORT).show()
-                adapter.submitCategories(
-                    listOf(
-                        BoardCategory(
-                            "8",
-                            "离线快捷入口",
-                            listOf(ForumBoard("9", "坛娘相谈室", "点击尝试刷新或前往网页版"))
-                        )
-                    )
-                )
+            } else if (res.error != null) {
+                Toast.makeText(requireContext(), res.error, Toast.LENGTH_SHORT).show()
             }
         }
     }

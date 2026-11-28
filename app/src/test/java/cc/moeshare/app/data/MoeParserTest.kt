@@ -36,6 +36,64 @@ class MoeParserTest {
     }
 
     @Test
+    fun parseThreadList_handlesDivAjaxtableAndUnquotedAttrs() {
+        val html = """
+            <html><head><title>坛娘相谈室 - 萌享|MoeShare - Powered by phpwind</title></head><body>
+            <div id="breadCrumb"><a href="thread-htm-fid-9.html">坛娘相谈室</a></div>
+            <div class="tabA"><ul class="cc"><li class="current"><a href="thread-htm-fid-9.html#tabA">全部</a></li></ul></div>
+            <div id="ajaxtable">
+              <div class="pw_ulA"><ul><li><a href="thread-htm-fid-9-type-103.html">疑难询问</a></li></ul></div>
+              <table width="100%"><tbody id="threadlist">
+                <tr class="tr3">
+                  <td class="icon tac"><img src="images/wind8black/file/headtopic_3.gif" /></td>
+                  <td class="subject" id="td_4">
+                    <a href="thread-htm-fid-9-type-103.html">[疑难询问]</a>
+                    <a href="read-htm-tid-4.html" class="subject_t f14">[初心者必读] 积分系统指南</a>
+                  </td>
+                  <td class="author"><a href="u/2">Maple</a><p>2010-10-12</p></td>
+                  <td class="num"><em>1475</em>/322101</td>
+                  <td class="author"><a href="u.php?username=test">test</a><p>10-27</p></td>
+                </tr>
+                <tr class="tr3">
+                  <td class="icon tac"></td>
+                  <td class="subject"><a href="read.php?tid=386271">没有subject_t类的帖子</a></td>
+                  <td class="author"><a href="u/10">user10</a><p>2026-07-05</p></td>
+                  <td class="num"><em>22</em>/1200</td>
+                  <td class="author"><a href="u/10">user10</a><p>11-28</p></td>
+                </tr>
+              </tbody></table>
+            </div>
+            <div class="pages"><b>1</b><a href="thread-htm-fid-9-page-2.html">2</a><div class="fl">共22页</div></div>
+            </body></html>
+        """.trimIndent()
+
+        val result = MoeParser.parseThreadList(html)
+        assertEquals(2, result.threads.size)
+        assertEquals("4", result.threads[0].tid)
+        assertTrue(result.threads[0].isSticky)
+        assertEquals("[疑难询问]", result.threads[0].categoryTag)
+        assertEquals("386271", result.threads[1].tid)
+        assertEquals(22, result.totalPages)
+    }
+
+    @Test
+    fun parseThreadList_supportsSimpleHtmlFallback() {
+        val html = """
+            <html><head><title>坛娘相谈室</title></head><body>
+            <ul>
+              <li><a href="simple/?t4.html">[初心者必读] 指南</a> <span class="smalltxt">(1475 回复)</span></li>
+              <li><a href="simple/?t386271.html">问题请教</a> <span class="smalltxt">(22 回复)</span></li>
+            </ul>
+            </body></html>
+        """.trimIndent()
+
+        val result = MoeParser.parseThreadList(html)
+        assertEquals(2, result.threads.size)
+        assertEquals("4", result.threads[0].tid)
+        assertEquals("1475", result.threads[0].replies)
+    }
+
+    @Test
     fun parseThreadDetail_extractsFloorAndCloudLink() {
         val html = """
             <html><head><title>测试漫画帖 - 萌享|MoeShare</title></head><body>

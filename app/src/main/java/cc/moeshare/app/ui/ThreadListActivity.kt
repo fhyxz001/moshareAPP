@@ -7,11 +7,14 @@ import android.view.View
 import android.widget.Toast
 import androidx.appcompat.app.AppCompatActivity
 import androidx.lifecycle.lifecycleScope
+import androidx.recyclerview.widget.ConcatAdapter
 import androidx.recyclerview.widget.LinearLayoutManager
 import cc.moeshare.app.MoeApp
+import cc.moeshare.app.data.BoardCategory
 import cc.moeshare.app.data.MoeParser
 import cc.moeshare.app.data.TopicFilter
 import cc.moeshare.app.databinding.ActivityThreadListBinding
+import cc.moeshare.app.ui.adapters.BoardAdapter
 import cc.moeshare.app.ui.adapters.ThreadAdapter
 import com.google.android.material.chip.Chip
 import kotlinx.coroutines.Dispatchers
@@ -39,9 +42,15 @@ class ThreadListActivity : AppCompatActivity() {
     private var totalPages: Int = 1
     private var currentBaseUrl: String = ""
 
-    private val adapter = ThreadAdapter { item ->
+    private val subBoardAdapter = BoardAdapter { sub ->
+        open(this, sub.fid, sub.name)
+    }
+
+    private val threadAdapter = ThreadAdapter { item ->
         ThreadDetailActivity.open(this, item.tid, item.title)
     }
+
+    private val concatAdapter = ConcatAdapter(subBoardAdapter, threadAdapter)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -55,14 +64,15 @@ class ThreadListActivity : AppCompatActivity() {
         b.tvTitle.text = title
         b.btnBack.setOnClickListener { finish() }
         b.btnOpenWeb.setOnClickListener {
-            WebBrowserActivity.open(this, currentBaseUrl, b.tvTitle.text.toString())
+            WebBrowserActivity.open(this, buildPageUrl(currentPage), b.tvTitle.text.toString())
         }
         b.btnNoticeWeb.setOnClickListener {
-            WebBrowserActivity.open(this, "https://moeshare.cc/login.php", "登录 / 过盾验证")
+            WebBrowserActivity.open(this, buildPageUrl(currentPage), b.tvTitle.text.toString())
         }
+        b.btnNoticeRetry.setOnClickListener { loadPage(currentPage) }
 
         b.recyclerThreads.layoutManager = LinearLayoutManager(this)
-        b.recyclerThreads.adapter = adapter
+        b.recyclerThreads.adapter = concatAdapter
         b.swipeRefresh.setOnRefreshListener { loadPage(currentPage) }
 
         b.btnPrevPage.setOnClickListener {
@@ -96,10 +106,12 @@ class ThreadListActivity : AppCompatActivity() {
 
             if (res.needsChallenge) {
                 b.cardNotice.visibility = View.VISIBLE
-                b.tvNoticeText.text = "触发 Cloudflare 验证，点击下方按钮完成验证。"
+                b.tvNoticeText.text = "触发了 Cloudflare 安全验证，请点击「网页登录 / 原网页打开」完成一次验证后返回刷新。"
                 return@launch
             }
             if (res.html.isEmpty()) {
+                b.cardNotice.visibility = View.VISIBLE
+                b.tvNoticeText.text = res.error ?: "页面加载失败，请点击重试或使用原网页打开。"
                 Toast.makeText(this@ThreadListActivity, res.error ?: "加载失败", Toast.LENGTH_SHORT).show()
                 return@launch
             }
@@ -113,16 +125,24 @@ class ThreadListActivity : AppCompatActivity() {
             b.btnPrevPage.isEnabled = currentPage > 1
             b.btnNextPage.isEnabled = currentPage < totalPages
 
-            renderFilterChips(parsed.subBoards.map {
-                TopicFilter("📁 ${it.name}", "https://moeshare.cc/thread-htm-fid-${it.fid}.html", false)
-            } + parsed.tabs + parsed.topicTypes)
+            renderFilterChips(parsed.tabs + parsed.topicTypes)
 
-            if (parsed.noticeMessage != null && parsed.threads.isEmpty()) {
+            if (parsed.subBoards.isNotEmpty()) {
+                subBoardAdapter.submitCategories(listOf(BoardCategory("sub", "子版块", parsed.subBoards)))
+            } else {
+                subBoardAdapter.submitCategories(emptyList())
+            }
+
+            if (parsed.noticeMessage != null && parsed.threads.isEmpty() && parsed.subBoards.isEmpty()) {
                 b.cardNotice.visibility = View.VISIBLE
                 b.tvNoticeText.text = parsed.noticeMessage
-                adapter.submitList(emptyList())
+                threadAdapter.submitList(emptyList())
+            } else if (parsed.threads.isEmpty() && parsed.subBoards.isEmpty()) {
+                b.cardNotice.visibility = View.VISIBLE
+                b.tvNoticeText.text = "当前版块暂无可显示的主题（若需登录或权限，请先登录或用原网页打开）。"
+                threadAdapter.submitList(emptyList())
             } else {
-                adapter.submitList(parsed.threads)
+                threadAdapter.submitList(parsed.threads)
                 b.recyclerThreads.scrollToPosition(0)
             }
         }
@@ -141,13 +161,6 @@ class ThreadListActivity : AppCompatActivity() {
                 isCheckable = true
                 isChecked = f.selected
                 setOnClickListener {
-                    if (f.label.startsWith("📁")) {
-                        val subFid = Regex("""fid-(\d+)""").find(f.url)?.groupValues?.getOrNull(1)
-                        if (subFid != null) {
-                            open(this@ThreadListActivity, subFid, f.label.removePrefix("📁").trim())
-                            return@setOnClickListener
-                        }
-                    }
                     currentBaseUrl = f.url
                     loadPage(1)
                 }
