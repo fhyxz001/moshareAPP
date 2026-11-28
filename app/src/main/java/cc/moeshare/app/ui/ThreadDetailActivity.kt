@@ -146,22 +146,64 @@ class ThreadDetailActivity : AppCompatActivity() {
             WebBrowserActivity.open(this, "https://moeshare.cc/login.php", "登录")
             return
         }
-        val baseAction = post.buyActionUrl ?: "https://moeshare.cc/pw_ajax.php?action=buy&tid=$tid&pid=${post.pid}"
-        val sep = if (baseAction.contains("?")) "&" else "?"
-        val buyUrl = buildString {
-            append(baseAction)
-            if (!baseAction.contains("verify=") && verifyHash.isNotEmpty()) {
-                append("${sep}verify=$verifyHash&nowtime=${System.currentTimeMillis()}")
-            } else {
-                append("${sep}nowtime=${System.currentTimeMillis()}")
-            }
-        }
+        executeBuy(post, allowRefreshRetry = true)
+    }
 
+    private fun executeBuy(post: PostFloor, allowRefreshRetry: Boolean) {
         b.swipeRefresh.isRefreshing = true
         lifecycleScope.launch {
-            val res = MoeApp.instance.session.fetchHtml(buyUrl)
-            b.swipeRefresh.isRefreshing = false
+            var activePost = post
+            if (verifyHash.isEmpty()) {
+                val refreshed = refreshVerifyAndPost(post.pid)
+                if (refreshed != null) activePost = refreshed
+            }
 
+            val baseAction = MoeParser.unescapeHtmlUrl(
+                activePost.buyActionUrl ?: "https://moeshare.cc/pw_ajax.php?action=buy&tid=$tid&pid=${activePost.pid}"
+            )
+            val buyUrl = MoeParser.buildBuyUrl(baseAction, verifyHash, System.currentTimeMillis())
+
+            var res = MoeApp.instance.session.fetchHtml(buyUrl)
+            if (res.needsChallenge) {
+                b.swipeRefresh.isRefreshing = false
+                WebBrowserActivity.open(this@ThreadDetailActivity, threadUrl(currentPage), "验证并购买")
+                return@launch
+            }
+
+            var parsed = withContext(Dispatchers.Default) {
+                MoeParser.parseBuyResponse(res.html, baseAction)
+            }
+
+            // If phpwind reports 非法请求 (stale verifyHash from cache or requires POST), refresh thread state and retry once
+            if (parsed.status == BuyStatus.ERROR && parsed.message.contains("非法请求") && allowRefreshRetry) {
+                ThreadPreviewCache.invalidate(tid)
+                val refreshed = refreshVerifyAndPost(activePost.pid)
+                if (refreshed != null) activePost = refreshed
+                val freshBase = MoeParser.unescapeHtmlUrl(
+                    activePost.buyActionUrl ?: "https://moeshare.cc/pw_ajax.php?action=buy&tid=$tid&pid=${activePost.pid}"
+                )
+                val freshUrl = MoeParser.buildBuyUrl(freshBase, verifyHash, System.currentTimeMillis())
+                res = MoeApp.instance.session.fetchHtml(freshUrl)
+                parsed = withContext(Dispatchers.Default) {
+                    MoeParser.parseBuyResponse(res.html, freshBase)
+                }
+
+                // Fallback: try POST if GET still returns 非法请求
+                if (parsed.status == BuyStatus.ERROR && parsed.message.contains("非法请求")) {
+                    val postFields = buildMap {
+                        put("action", "buy")
+                        put("tid", tid)
+                        put("pid", activePost.pid)
+                        if (verifyHash.isNotEmpty()) put("verify", verifyHash)
+                    }
+                    res = MoeApp.instance.session.postForm(freshBase, postFields)
+                    parsed = withContext(Dispatchers.Default) {
+                        MoeParser.parseBuyResponse(res.html, freshBase)
+                    }
+                }
+            }
+
+            b.swipeRefresh.isRefreshing = false
             if (res.needsChallenge) {
                 WebBrowserActivity.open(this@ThreadDetailActivity, threadUrl(currentPage), "验证并购买")
                 return@launch
@@ -171,9 +213,6 @@ class ThreadDetailActivity : AppCompatActivity() {
                 return@launch
             }
 
-            val parsed = withContext(Dispatchers.Default) {
-                MoeParser.parseBuyResponse(res.html, baseAction)
-            }
             when (parsed.status) {
                 BuyStatus.SUCCESS -> {
                     Toast.makeText(this@ThreadDetailActivity, "${parsed.message}，正在刷新下载链接...", Toast.LENGTH_SHORT).show()
@@ -211,14 +250,42 @@ class ThreadDetailActivity : AppCompatActivity() {
         }
     }
 
+    private suspend fun refreshVerifyAndPost(pid: String): PostFloor? {
+        val threadRes = MoeApp.instance.session.fetchHtml(threadUrl(currentPage))
+        if (threadRes.html.isEmpty() || threadRes.needsChallenge) return null
+        val parsed = withContext(Dispatchers.Default) {
+            MoeParser.parseThreadDetail(threadRes.html, tid)
+        }
+        if (parsed.verifyHash.isNotEmpty()) verifyHash = parsed.verifyHash
+        if (parsed.fid.isNotEmpty()) fid = parsed.fid
+        if (currentPage == 1 && parsed.posts.isNotEmpty()) {
+            ThreadPreviewCache.putDetail(tid, parsed)
+        }
+        return parsed.posts.firstOrNull { it.pid == pid }
+    }
+
     private fun confirmPurchase(actionUrl: String, fields: Map<String, String>) {
         b.swipeRefresh.isRefreshing = true
         lifecycleScope.launch {
-            val res = MoeApp.instance.session.postForm(actionUrl, fields)
+            val cleanAction = MoeParser.unescapeHtmlUrl(actionUrl)
+            val mergedFields = fields.toMutableMap()
+            if (verifyHash.isNotEmpty() && mergedFields["verify"].isNullOrEmpty() && !cleanAction.contains("verify=")) {
+                mergedFields["verify"] = verifyHash
+            }
+            val res = MoeApp.instance.session.postForm(cleanAction, mergedFields)
             b.swipeRefresh.isRefreshing = false
 
+            if (res.needsChallenge) {
+                WebBrowserActivity.open(this@ThreadDetailActivity, threadUrl(currentPage), "验证并购买")
+                return@launch
+            }
+            if (res.html.isEmpty()) {
+                Toast.makeText(this@ThreadDetailActivity, res.error ?: "购买确认失败", Toast.LENGTH_SHORT).show()
+                return@launch
+            }
+
             val parsed = withContext(Dispatchers.Default) {
-                MoeParser.parseBuyResponse(res.html, actionUrl)
+                MoeParser.parseBuyResponse(res.html, cleanAction)
             }
             if (parsed.status == BuyStatus.SUCCESS) {
                 Toast.makeText(this@ThreadDetailActivity, "购买成功，已解锁下载链接！", Toast.LENGTH_SHORT).show()

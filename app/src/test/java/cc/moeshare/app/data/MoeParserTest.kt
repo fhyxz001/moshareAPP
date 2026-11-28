@@ -154,4 +154,30 @@ class MoeParserTest {
         val ok = MoeParser.parseBuyResponse(okXml, "")
         assertEquals(BuyStatus.SUCCESS, ok.status)
     }
+
+    @Test
+    fun parseThreadDetail_unescapesBuyUrlInJavascriptHrefAndBuildsCleanUrl() {
+        val html = """
+            <html><head><script>var verifyhash = "v999";</script></head><body>
+            <div class="read_t" id="readfloor_tpc">
+              <div class="readName b"><a href="u/1">Author</a></div>
+              <div class="tpc_content">
+                <blockquote class="blockquote">本部分内容需要购买后才能查看,当前售价: 3 MB
+                  <a href="javascript:;" onclick="sendmsg('pw_ajax.php?action=buy&amp;tid=555&amp;pid=tpc', '', this.id)">[购买]</a>
+                </blockquote>
+              </div>
+            </div>
+            </body></html>
+        """.trimIndent()
+
+        val detail = MoeParser.parseThreadDetail(html, "555")
+        assertEquals("v999", detail.verifyHash)
+        val post = detail.posts.first()
+        assertEquals("https://moeshare.cc/pw_ajax.php?action=buy&tid=555&pid=tpc", post.buyActionUrl)
+        val built = MoeParser.buildBuyUrl(post.buyActionUrl!!, detail.verifyHash, 123456789L)
+        assertEquals(
+            "https://moeshare.cc/pw_ajax.php?action=buy&tid=555&pid=tpc&verify=v999&nowtime=123456789",
+            built
+        )
+    }
 }

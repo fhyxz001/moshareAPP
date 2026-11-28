@@ -3,8 +3,12 @@ package cc.moeshare.app.ui.adapters
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
+import android.text.Selection
+import android.text.Spannable
 import android.text.method.LinkMovementMethod
+import android.text.style.URLSpan
 import android.view.LayoutInflater
+import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
 import android.widget.ImageView
@@ -17,6 +21,7 @@ import cc.moeshare.app.R
 import cc.moeshare.app.data.PostFloor
 import cc.moeshare.app.data.ResourceLink
 import cc.moeshare.app.databinding.ItemPostFloorBinding
+import cc.moeshare.app.ui.WebBrowserActivity
 import coil.load
 import coil.transform.CircleCropTransformation
 import coil.transform.RoundedCornersTransformation
@@ -75,7 +80,35 @@ class PostFloorAdapter(
 
             val spanned = HtmlCompat.fromHtml(post.contentHtml, HtmlCompat.FROM_HTML_MODE_COMPACT)
             b.tvPostContent.text = spanned.trim()
-            b.tvPostContent.movementMethod = LinkMovementMethod.getInstance()
+            b.tvPostContent.movementMethod = object : LinkMovementMethod() {
+                override fun onTouchEvent(widget: TextView, buffer: Spannable, event: MotionEvent): Boolean {
+                    if (event.action == MotionEvent.ACTION_UP) {
+                        val x = (event.x - widget.totalPaddingLeft + widget.scrollX).toInt()
+                        val y = (event.y - widget.totalPaddingTop + widget.scrollY).toInt()
+                        val layout = widget.layout
+                        if (layout != null) {
+                            val line = layout.getLineForVertical(y)
+                            val off = layout.getOffsetForHorizontal(line, x.toFloat())
+                            val links = buffer.getSpans(off, off, URLSpan::class.java)
+                            if (links.isNotEmpty()) {
+                                val url = links[0].url.orEmpty()
+                                Selection.removeSelection(buffer)
+                                if (url.contains("action=buy", ignoreCase = true) ||
+                                    url.contains("pw_ajax.php", ignoreCase = true)
+                                ) {
+                                    onBuyClick(post)
+                                    return true
+                                }
+                                if (url.contains("moeshare.cc", ignoreCase = true)) {
+                                    WebBrowserActivity.open(ctx, url, "萌享")
+                                    return true
+                                }
+                            }
+                        }
+                    }
+                    return super.onTouchEvent(widget, buffer, event)
+                }
+            }
 
             b.containerImages.removeAllViews()
             if (post.images.isNotEmpty()) {

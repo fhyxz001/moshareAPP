@@ -40,7 +40,8 @@ class WebSessionManager(private val appContext: Context) {
         private const val PREFS_NAME = "moeshare_prefs"
         private const val KEY_COOKIE = "saved_cookie"
         private const val KEY_UA = "saved_ua"
-        private const val KEY_DARK_MODE = "dark_mode"
+        private const val KEY_DARK_MODE = "ui_dark_mode_v2"
+        private const val KEY_WATERFALL_MODE = "thread_waterfall_mode"
         private const val ORIGIN_URL = "https://moeshare.cc/simple/"
     }
 
@@ -75,10 +76,16 @@ class WebSessionManager(private val appContext: Context) {
         return custom.ifEmpty { defaultUserAgent }
     }
 
-    fun isDarkMode(): Boolean = prefs.getBoolean(KEY_DARK_MODE, true)
+    fun isDarkMode(): Boolean = prefs.getBoolean(KEY_DARK_MODE, false)
 
     fun setDarkMode(enabled: Boolean) {
         prefs.edit().putBoolean(KEY_DARK_MODE, enabled).apply()
+    }
+
+    fun isWaterfallMode(): Boolean = prefs.getBoolean(KEY_WATERFALL_MODE, true)
+
+    fun setWaterfallMode(enabled: Boolean) {
+        prefs.edit().putBoolean(KEY_WATERFALL_MODE, enabled).apply()
     }
 
     fun getSavedCookieRaw(): String = prefs.getString(KEY_COOKIE, "").orEmpty()
@@ -238,6 +245,14 @@ class WebSessionManager(private val appContext: Context) {
             "undefined"
         }
 
+        val isAjax = absUrl.contains("pw_ajax.php") || absUrl.contains("job.php")
+        val headersJs = when {
+            method == "POST" && isAjax -> "{'Content-Type': 'application/x-www-form-urlencoded; charset=UTF-8', 'X-Requested-With': 'XMLHttpRequest'}"
+            method == "POST" -> "{'Content-Type': 'application/x-www-form-urlencoded; charset=UTF-8'}"
+            isAjax -> "{'X-Requested-With': 'XMLHttpRequest'}"
+            else -> "{}"
+        }
+
         // Resolve relative path against window.location.origin to avoid moeshare.cc vs www.moeshare.cc CORS!
         val js = """
             (function() {
@@ -247,7 +262,7 @@ class WebSessionManager(private val appContext: Context) {
                 fetch(target, {
                     method: ${JSONObject.quote(method)},
                     credentials: 'include',
-                    headers: ${if (method == "POST") "{'Content-Type': 'application/x-www-form-urlencoded; charset=UTF-8'}" else "{}"},
+                    headers: $headersJs,
                     body: $bodyJs
                 }).then(function(resp) {
                     return resp.text().then(function(txt) {
@@ -288,6 +303,9 @@ class WebSessionManager(private val appContext: Context) {
                 .url(absUrl)
                 .header("User-Agent", getEffectiveUserAgent())
                 .header("Referer", MoeParser.BASE_URL)
+            if (absUrl.contains("pw_ajax.php") || absUrl.contains("job.php")) {
+                reqBuilder.header("X-Requested-With", "XMLHttpRequest")
+            }
             if (cookie.isNotEmpty()) {
                 reqBuilder.header("Cookie", cookie)
             }

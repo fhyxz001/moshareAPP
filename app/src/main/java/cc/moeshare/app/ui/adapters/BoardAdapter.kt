@@ -4,6 +4,7 @@ import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
 import androidx.recyclerview.widget.RecyclerView
+import androidx.recyclerview.widget.StaggeredGridLayoutManager
 import cc.moeshare.app.R
 import cc.moeshare.app.data.BoardCategory
 import cc.moeshare.app.data.ForumBoard
@@ -70,6 +71,14 @@ class BoardAdapter(
             is BoardListRow.Hero -> (holder as HeroVH).bind(row.stats, row.announcement)
             is BoardListRow.Header -> (holder as HeaderVH).bind(row.title)
             is BoardListRow.Board -> (holder as BoardVH).bind(row.board, row.categoryId)
+        }
+    }
+
+    override fun onViewAttachedToWindow(holder: RecyclerView.ViewHolder) {
+        super.onViewAttachedToWindow(holder)
+        val lp = holder.itemView.layoutParams
+        if (lp is StaggeredGridLayoutManager.LayoutParams) {
+            lp.isFullSpan = holder is HeroVH || holder is HeaderVH
         }
     }
 

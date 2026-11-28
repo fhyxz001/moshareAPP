@@ -6,44 +6,22 @@
     android:background="@color/moe_bg"
     android:orientation="vertical">
 
-    <androidx.constraintlayout.widget.ConstraintLayout
+    <!-- Clean Pure White Header -->
+    <LinearLayout
         android:id="@+id/topHeader"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:background="@color/moe_header_bg">
-
-        <ImageView
-            android:layout_width="0dp"
-            android:layout_height="0dp"
-            android:alpha="0.55"
-            android:scaleType="centerCrop"
-            android:src="@drawable/moeshare_starry_bg"
-            app:layout_constraintBottom_toBottomOf="parent"
-            app:layout_constraintEnd_toEndOf="parent"
-            app:layout_constraintStart_toStartOf="parent"
-            app:layout_constraintTop_toTopOf="parent" />
-
-        <View
-            android:layout_width="0dp"
-            android:layout_height="0dp"
-            android:background="@drawable/bg_header_gradient"
-            app:layout_constraintBottom_toBottomOf="parent"
-            app:layout_constraintEnd_toEndOf="parent"
-            app:layout_constraintStart_toStartOf="parent"
-            app:layout_constraintTop_toTopOf="parent" />
+        android:background="@color/moe_header_bg"
+        android:orientation="vertical">
 
         <LinearLayout
             android:id="@+id/headerContent"
-            android:layout_width="0dp"
+            android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:gravity="center_vertical"
             android:minHeight="@dimen/sub_header_height"
             android:orientation="horizontal"
-            android:paddingHorizontal="8dp"
-            app:layout_constraintBottom_toBottomOf="parent"
-            app:layout_constraintEnd_toEndOf="parent"
-            app:layout_constraintStart_toStartOf="parent"
-            app:layout_constraintTop_toTopOf="parent">
+            android:paddingHorizontal="8dp">
 
             <ImageButton
                 android:id="@+id/btnBack"
@@ -52,7 +30,7 @@
                 android:background="?attr/selectableItemBackgroundBorderless"
                 android:contentDescription="返回"
                 android:src="@drawable/ic_back"
-                app:tint="#FFFFFF" />
+                app:tint="@color/moe_header_fg" />
 
             <TextView
                 android:id="@+id/tvTitle"
@@ -62,8 +40,8 @@
                 android:layout_weight="1"
                 android:ellipsize="end"
                 android:maxLines="1"
-                android:textColor="#FFFFFF"
-                android:textSize="15sp"
+                android:textColor="@color/moe_header_fg"
+                android:textSize="15.5sp"
                 android:textStyle="bold" />
 
             <ImageButton
@@ -73,9 +51,14 @@
                 android:background="?attr/selectableItemBackgroundBorderless"
                 android:contentDescription="原网页"
                 android:src="@drawable/ic_web"
-                app:tint="#E2E8F0" />
+                app:tint="@color/moe_header_fg" />
         </LinearLayout>
-    </androidx.constraintlayout.widget.ConstraintLayout>
+
+        <View
+            android:layout_width="match_parent"
+            android:layout_height="1dp"
+            android:background="@color/moe_divider" />
+    </LinearLayout>
 
     <com.google.android.material.card.MaterialCardView
         android:id="@+id/cardNotice"
@@ -85,6 +68,7 @@
         android:visibility="gone"
         app:cardBackgroundColor="@color/moe_surface"
         app:cardCornerRadius="12dp"
+        app:cardElevation="0dp"
         app:strokeColor="@color/moe_divider"
         app:strokeWidth="1dp">
 
@@ -139,6 +123,11 @@
             android:padding="12dp" />
 
     </androidx.swiperefreshlayout.widget.SwipeRefreshLayout>
+
+    <View
+        android:layout_width="match_parent"
+        android:layout_height="1dp"
+        android:background="@color/moe_divider" />
 
     <!-- Bottom Bar: Pager + Reply -->
     <LinearLayout

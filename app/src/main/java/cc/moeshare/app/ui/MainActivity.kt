@@ -64,7 +64,7 @@ class MainActivity : AppCompatActivity() {
         } else {
             b.tvSessionBadge.text = "访客模式"
             b.tvSessionBadge.setBackgroundResource(R.drawable.bg_pill_glass)
-            b.tvSessionBadge.setTextColor(0xFFF8FAFC.toInt())
+            b.tvSessionBadge.setTextColor(getColor(R.color.moe_header_fg_muted))
         }
     }
 

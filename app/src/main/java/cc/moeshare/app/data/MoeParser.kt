@@ -3,6 +3,7 @@ package cc.moeshare.app.data
 import org.jsoup.Jsoup
 import org.jsoup.nodes.Document
 import org.jsoup.nodes.Element
+import org.jsoup.parser.Parser
 
 object MoeParser {
     const val BASE_URL = "https://moeshare.cc/"
@@ -10,9 +11,9 @@ object MoeParser {
     private val TID_REGEX = Regex("""(?:read-htm-tid-|read\.php\?[^"']*tid=|simple/\?t)(\d+)""")
     private val FID_REGEX = Regex("""(?:thread-htm-fid-|thread\.php\?[^"']*fid=|simple/\?f)(\d+)""")
     private val UID_REGEX = Regex("""(?:u/|uid=)(\d+)""")
-    private val WINDID_REGEX = Regex("""var\s+windid\s*=\s*'([^']*)'""")
-    private val WINDUID_REGEX = Regex("""var\s+winduid\s*=\s*'([^']*)'""")
-    private val VERIFY_REGEX = Regex("""var\s+verifyhash\s*=\s*'([^']*)'""")
+    private val WINDID_REGEX = Regex("""var\s+windid\s*=\s*['"]([^'"]*)['"]""")
+    private val WINDUID_REGEX = Regex("""var\s+winduid\s*=\s*['"]([^'"]*)['"]""")
+    private val VERIFY_REGEX = Regex("""var\s+verifyhash\s*=\s*['"]([^'"]*)['"]""")
     private val TOTAL_PAGE_REGEX = Regex("""共\s*(\d+)\s*页""")
     private val BUY_URL_REGEX = Regex("""(?:pw_ajax|job)\.php\?[^'"\s)]*action=buy[^'"\s)]*""")
     private val PRICE_HINT_REGEX = Regex("""(?:售价|需要)[：:\s]*([0-9]+\s*[a-zA-Z\u4e00-\u9fa5]+)""")
@@ -365,11 +366,38 @@ object MoeParser {
             (lower.endsWith(".gif") && !lower.contains("attachment/") && !lower.startsWith("http"))
     }
 
+    fun unescapeHtmlUrl(raw: String): String {
+        val unescaped = Parser.unescapeEntities(raw, false).trim()
+        return unescaped
+    }
+
+    fun buildBuyUrl(baseAction: String, verifyHash: String, nowTime: Long = System.currentTimeMillis()): String {
+        val cleanBase = unescapeHtmlUrl(baseAction)
+        val hasQuery = cleanBase.contains("?")
+        val baseWithoutHash = cleanBase.substringBefore("#")
+        val cleaned = if (verifyHash.isNotEmpty() && baseWithoutHash.contains("verify=")) {
+            baseWithoutHash.replace(Regex("""([?&])verify=[^&]*"""), "$1verify=$verifyHash")
+        } else {
+            baseWithoutHash
+        }
+        val sep = if (hasQuery) "&" else "?"
+        return buildString {
+            append(cleaned)
+            if (verifyHash.isNotEmpty() && !cleaned.contains("verify=")) {
+                append("${sep}verify=$verifyHash&nowtime=$nowTime")
+            } else {
+                append("${sep}nowtime=$nowTime")
+            }
+        }
+    }
+
     fun parseThreadDetail(html: String, tid: String): ThreadDetailResult {
         val doc = Jsoup.parse(html, BASE_URL)
         val (uid, uname) = extractAuth(html)
         val isLoggedIn = uid.isNotEmpty() || uname.isNotEmpty()
-        val verifyHash = VERIFY_REGEX.find(html)?.groupValues?.getOrNull(1).orEmpty()
+        val verifyHash = VERIFY_REGEX.find(html)?.groupValues?.getOrNull(1)?.takeIf { it.isNotEmpty() }
+            ?: doc.selectFirst("input[name=verify]")?.attr("value")?.takeIf { it.isNotEmpty() }
+            ?: Regex("""[?&]verify=([a-zA-Z0-9]+)""").find(html)?.groupValues?.getOrNull(1).orEmpty()
         val fid = FID_REGEX.find(doc.selectFirst("#breadCrumb a[href*=\"fid\"]")?.attr("href").orEmpty())
             ?.groupValues?.getOrNull(1).orEmpty()
 
@@ -444,10 +472,13 @@ object MoeParser {
                 val t = it.text()
                 t.contains("售价") || t.contains("购买") || t.contains("隐藏的内容")
             }
-            val rawPayUrl = payEl?.let { el ->
-                val attr = el.attr("href").ifEmpty { el.attr("onclick") }
-                BUY_URL_REGEX.find(attr)?.value ?: BUY_URL_REGEX.find(el.outerHtml())?.value
-            } ?: BUY_URL_REGEX.find(contentEl.html())?.value
+            val rawPayUrl = (payEl?.let { el ->
+                val onclickAttr = el.attr("onclick")
+                val hrefAttr = el.attr("href").takeIf { !it.startsWith("javascript:", true) && it != "#" }.orEmpty()
+                BUY_URL_REGEX.find(onclickAttr)?.value
+                    ?: BUY_URL_REGEX.find(hrefAttr)?.value
+                    ?: BUY_URL_REGEX.find(unescapeHtmlUrl(el.outerHtml()))?.value
+            } ?: BUY_URL_REGEX.find(unescapeHtmlUrl(contentEl.html()))?.value)?.let { unescapeHtmlUrl(it) }
 
             val hasPayWall = payEl != null || payQuote != null || rawPayUrl != null
             val payHint = payQuote?.text()?.let { PRICE_HINT_REGEX.find(it)?.groupValues?.getOrNull(1) }.orEmpty()
@@ -497,12 +528,14 @@ object MoeParser {
         val doc = Jsoup.parse(inner, BASE_URL)
         val form = doc.selectFirst("form")
         if (form != null) {
-            val action = form.attr("action").takeIf { it.isNotEmpty() }?.let { resolveUrl(it) } ?: fallbackAction
+            val action = form.attr("action").takeIf { it.isNotEmpty() }
+                ?.let { resolveUrl(unescapeHtmlUrl(it)) } ?: fallbackAction
             val fields = mutableMapOf<String, String>()
             for (input in form.select("input[name]")) {
                 val name = input.attr("name")
                 val type = input.attr("type").lowercase()
-                if (type == "submit" || type == "button" || name.isEmpty()) continue
+                if (type == "submit" || type == "button" || type == "reset" || type == "image" || name.isEmpty()) continue
+                if ((type == "radio" || type == "checkbox") && !input.hasAttr("checked")) continue
                 fields[name] = input.attr("value")
             }
             if (!fields.containsKey("step")) fields["step"] = "2"

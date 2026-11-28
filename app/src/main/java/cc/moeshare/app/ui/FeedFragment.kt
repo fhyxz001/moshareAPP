@@ -6,7 +6,6 @@ import android.view.View
 import android.view.ViewGroup
 import androidx.fragment.app.Fragment
 import androidx.lifecycle.lifecycleScope
-import androidx.recyclerview.widget.GridLayoutManager
 import cc.moeshare.app.MoeApp
 import cc.moeshare.app.R
 import cc.moeshare.app.data.MoeParser
@@ -23,6 +22,7 @@ class FeedFragment : Fragment() {
     private val b get() = _b!!
 
     private var currentUrl = "https://moeshare.cc/thread-htm-fid-9.html"
+    private var isWaterfall = true
 
     private val adapter = ThreadAdapter { item ->
         ThreadDetailActivity.open(requireContext(), item.tid, item.title)
@@ -36,17 +36,16 @@ class FeedFragment : Fragment() {
     }
 
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
-        val span = ResponsiveUtils.gridSpanCount(requireContext())
-        val glm = GridLayoutManager(requireContext(), span)
-        b.recyclerFeed.layoutManager = glm
+        isWaterfall = MoeApp.instance.session.isWaterfallMode()
         b.recyclerFeed.adapter = adapter
-        ResponsiveUtils.attachResponsiveSpan(b.recyclerFeed, glm) { wDp ->
-            when {
-                wDp >= 960 -> 3
-                wDp >= 600 -> 2
-                else -> 1
-            }
+        applyLayoutMode()
+
+        b.btnToggleLayout.setOnClickListener {
+            isWaterfall = !isWaterfall
+            MoeApp.instance.session.setWaterfallMode(isWaterfall)
+            applyLayoutMode()
         }
+
         previewLoader = ThreadPreviewLoader(viewLifecycleOwner.lifecycleScope) { tid, imgs ->
             if (_b != null) adapter.updatePreviewImages(tid, imgs)
         }
@@ -68,20 +67,40 @@ class FeedFragment : Fragment() {
                 R.id.chipQna -> "https://moeshare.cc/thread-htm-fid-9.html"
                 else -> "https://moeshare.cc/thread-htm-fid-9.html"
             }
-            loadFeed()
+            loadFeed(showSkeleton = true)
         }
 
         b.btnNoticeLogin.setOnClickListener {
             (activity as? MainActivity)?.openWebLogin()
         }
 
-        b.swipeRefresh.setOnRefreshListener { loadFeed() }
-        loadFeed()
+        b.swipeRefresh.setColorSchemeResources(R.color.moe_accent_orange, R.color.moe_accent_teal)
+        b.swipeRefresh.setOnRefreshListener { loadFeed(showSkeleton = false) }
+        loadFeed(showSkeleton = true)
     }
 
-    private fun loadFeed() {
+    override fun onResume() {
+        super.onResume()
+        val savedMode = MoeApp.instance.session.isWaterfallMode()
+        if (_b != null && savedMode != isWaterfall) {
+            isWaterfall = savedMode
+            applyLayoutMode()
+        }
+    }
+
+    private fun applyLayoutMode() {
         val binding = _b ?: return
-        binding.swipeRefresh.isRefreshing = true
+        ResponsiveUtils.updateLayoutTogglePill(binding.ivToggleLayout, binding.tvToggleLayout, isWaterfall)
+        ResponsiveUtils.applyThreadLayoutMode(binding.recyclerFeed, adapter, isWaterfall)
+    }
+
+    private fun loadFeed(showSkeleton: Boolean) {
+        val binding = _b ?: return
+        if (showSkeleton || adapter.itemCount == 0) {
+            ResponsiveUtils.setSkeletonVisible(binding.skeletonOverlay.root, true)
+        } else {
+            binding.swipeRefresh.isRefreshing = true
+        }
         binding.cardNotice.visibility = View.GONE
         previewLoader?.cancel()
 
@@ -89,6 +108,7 @@ class FeedFragment : Fragment() {
             val res = MoeApp.instance.session.fetchHtml(currentUrl)
             if (_b == null) return@launch
             binding.swipeRefresh.isRefreshing = false
+            ResponsiveUtils.setSkeletonVisible(binding.skeletonOverlay.root, false)
 
             if (res.needsChallenge) {
                 binding.cardNotice.visibility = View.VISIBLE
@@ -111,6 +131,7 @@ class FeedFragment : Fragment() {
                     adapter.submitList(emptyList())
                 } else {
                     adapter.submitList(parsed.threads)
+                    binding.recyclerFeed.scrollToPosition(0)
                     previewLoader?.startForThreads(parsed.threads)
                 }
             } else {
@@ -121,6 +142,7 @@ class FeedFragment : Fragment() {
                     adapter.submitList(emptyList())
                 } else {
                     adapter.submitList(items)
+                    binding.recyclerFeed.scrollToPosition(0)
                     previewLoader?.startForThreads(items)
                 }
             }

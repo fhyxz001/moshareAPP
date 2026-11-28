@@ -8,8 +8,8 @@ import android.widget.Toast
 import androidx.appcompat.app.AppCompatActivity
 import androidx.lifecycle.lifecycleScope
 import androidx.recyclerview.widget.ConcatAdapter
-import androidx.recyclerview.widget.GridLayoutManager
 import cc.moeshare.app.MoeApp
+import cc.moeshare.app.R
 import cc.moeshare.app.data.BoardCategory
 import cc.moeshare.app.data.MoeParser
 import cc.moeshare.app.data.ThreadPreviewLoader
@@ -42,6 +42,7 @@ class ThreadListActivity : AppCompatActivity() {
     private var currentPage: Int = 1
     private var totalPages: Int = 1
     private var currentBaseUrl: String = ""
+    private var isWaterfall: Boolean = true
 
     private val subBoardAdapter = BoardAdapter(onBoardClick = { sub ->
         open(this, sub.fid, sub.name)
@@ -68,6 +69,7 @@ class ThreadListActivity : AppCompatActivity() {
         fid = intent.getStringExtra(EXTRA_FID) ?: "9"
         val title = intent.getStringExtra(EXTRA_TITLE) ?: "版块"
         currentBaseUrl = "https://moeshare.cc/thread-htm-fid-$fid.html"
+        isWaterfall = MoeApp.instance.session.isWaterfallMode()
 
         b.tvTitle.text = title
         b.btnBack.setOnClickListener { finish() }
@@ -79,23 +81,16 @@ class ThreadListActivity : AppCompatActivity() {
         }
         b.btnNoticeRetry.setOnClickListener { loadPage(currentPage) }
 
-        val span = ResponsiveUtils.gridSpanCount(this)
-        val glm = GridLayoutManager(this, span)
-        glm.spanSizeLookup = object : GridLayoutManager.SpanSizeLookup() {
-            override fun getSpanSize(position: Int): Int {
-                val subCount = subBoardAdapter.itemCount
-                return if (position < subCount && subBoardAdapter.getItemViewType(position) != 2) glm.spanCount else 1
-            }
-        }
-        b.recyclerThreads.layoutManager = glm
         b.recyclerThreads.adapter = concatAdapter
-        ResponsiveUtils.attachResponsiveSpan(b.recyclerThreads, glm) { wDp ->
-            when {
-                wDp >= 960 -> 3
-                wDp >= 600 -> 2
-                else -> 1
-            }
+        applyLayoutMode()
+
+        b.btnToggleLayout.setOnClickListener {
+            isWaterfall = !isWaterfall
+            MoeApp.instance.session.setWaterfallMode(isWaterfall)
+            applyLayoutMode()
         }
+
+        b.swipeRefresh.setColorSchemeResources(R.color.moe_accent_orange, R.color.moe_accent_teal)
         b.swipeRefresh.setOnRefreshListener { loadPage(currentPage) }
 
         previewLoader = ThreadPreviewLoader(lifecycleScope) { tid, imgs ->
@@ -110,6 +105,11 @@ class ThreadListActivity : AppCompatActivity() {
         }
 
         loadPage(1)
+    }
+
+    private fun applyLayoutMode() {
+        ResponsiveUtils.updateLayoutTogglePill(b.ivToggleLayout, b.tvToggleLayout, isWaterfall)
+        ResponsiveUtils.applyThreadLayoutMode(b.recyclerThreads, threadAdapter, isWaterfall, subBoardAdapter)
     }
 
     override fun onDestroy() {
@@ -129,13 +129,19 @@ class ThreadListActivity : AppCompatActivity() {
 
     private fun loadPage(page: Int) {
         val url = buildPageUrl(page)
-        b.swipeRefresh.isRefreshing = true
+        val showSkeleton = threadAdapter.itemCount == 0 && subBoardAdapter.itemCount == 0
+        if (showSkeleton) {
+            ResponsiveUtils.setSkeletonVisible(b.skeletonOverlay.root, true)
+        } else {
+            b.swipeRefresh.isRefreshing = true
+        }
         b.cardNotice.visibility = View.GONE
         previewLoader.cancel()
 
         lifecycleScope.launch {
             val res = MoeApp.instance.session.fetchHtml(url)
             b.swipeRefresh.isRefreshing = false
+            ResponsiveUtils.setSkeletonVisible(b.skeletonOverlay.root, false)
 
             if (res.needsChallenge) {
                 b.cardNotice.visibility = View.VISIBLE

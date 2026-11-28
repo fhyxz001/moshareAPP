@@ -5,62 +5,63 @@
     android:layout_height="match_parent"
     android:background="@color/moe_bg">
 
-    <!-- Starry Brand Header: ConstraintLayout with 0dp background so starry_bg never expands wrap_content -->
-    <androidx.constraintlayout.widget.ConstraintLayout
+    <!-- Clean Pure White Header -->
+    <LinearLayout
         android:id="@+id/topHeader"
         android:layout_width="0dp"
         android:layout_height="wrap_content"
         android:background="@color/moe_header_bg"
+        android:orientation="vertical"
         app:layout_constraintEnd_toEndOf="parent"
         app:layout_constraintStart_toStartOf="parent"
         app:layout_constraintTop_toTopOf="parent">
 
-        <ImageView
-            android:layout_width="0dp"
-            android:layout_height="0dp"
-            android:alpha="0.65"
-            android:scaleType="centerCrop"
-            android:src="@drawable/moeshare_starry_bg"
-            app:layout_constraintBottom_toBottomOf="parent"
-            app:layout_constraintEnd_toEndOf="parent"
-            app:layout_constraintStart_toStartOf="parent"
-            app:layout_constraintTop_toTopOf="parent" />
-
-        <View
-            android:layout_width="0dp"
-            android:layout_height="0dp"
-            android:background="@drawable/bg_header_gradient"
-            app:layout_constraintBottom_toBottomOf="parent"
-            app:layout_constraintEnd_toEndOf="parent"
-            app:layout_constraintStart_toStartOf="parent"
-            app:layout_constraintTop_toTopOf="parent" />
-
         <androidx.constraintlayout.widget.ConstraintLayout
             android:id="@+id/headerContent"
-            android:layout_width="0dp"
+            android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:minHeight="@dimen/header_height"
+            android:minHeight="54dp"
             android:paddingHorizontal="@dimen/page_padding"
-            android:paddingVertical="8dp"
-            app:layout_constraintBottom_toBottomOf="parent"
-            app:layout_constraintEnd_toEndOf="parent"
-            app:layout_constraintStart_toStartOf="parent"
-            app:layout_constraintTop_toTopOf="parent">
+            android:paddingVertical="10dp">
 
-            <ImageView
-                android:id="@+id/ivBrandLogo"
-                android:layout_width="0dp"
-                android:layout_height="@dimen/header_logo_height"
-                android:adjustViewBounds="true"
-                android:contentDescription="@string/app_name"
-                android:scaleType="fitStart"
-                android:src="@drawable/moeshare_logo_banner"
+            <TextView
+                android:id="@+id/tvBrandMark"
+                android:layout_width="28dp"
+                android:layout_height="28dp"
+                android:background="@drawable/bg_brand_mark"
+                android:gravity="center"
+                android:text="M"
+                android:textColor="#FFFFFF"
+                android:textSize="14sp"
+                android:textStyle="bold"
                 app:layout_constraintBottom_toBottomOf="parent"
-                app:layout_constraintEnd_toStartOf="@id/tvSessionBadge"
-                app:layout_constraintHorizontal_bias="0"
                 app:layout_constraintStart_toStartOf="parent"
-                app:layout_constraintTop_toTopOf="parent"
-                app:layout_constraintWidth_max="@dimen/header_logo_width" />
+                app:layout_constraintTop_toTopOf="parent" />
+
+            <TextView
+                android:id="@+id/tvBrandTitle"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="9dp"
+                android:letterSpacing="0.02"
+                android:text="萌享"
+                android:textColor="@color/moe_header_fg"
+                android:textSize="18sp"
+                android:textStyle="bold"
+                app:layout_constraintBottom_toBottomOf="parent"
+                app:layout_constraintStart_toEndOf="@id/tvBrandMark"
+                app:layout_constraintTop_toTopOf="parent" />
+
+            <TextView
+                android:id="@+id/tvBrandSub"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="6dp"
+                android:text="MoeShare"
+                android:textColor="@color/moe_header_fg_muted"
+                android:textSize="12sp"
+                app:layout_constraintBaseline_toBaselineOf="@id/tvBrandTitle"
+                app:layout_constraintStart_toEndOf="@id/tvBrandTitle" />
 
             <TextView
                 android:id="@+id/tvSessionBadge"
@@ -70,11 +71,11 @@
                 android:background="@drawable/bg_pill_glass"
                 android:ellipsize="end"
                 android:maxLines="1"
-                android:maxWidth="110dp"
+                android:maxWidth="112dp"
                 android:paddingHorizontal="10dp"
                 android:paddingVertical="5dp"
                 android:text="访客模式"
-                android:textColor="#F8FAFC"
+                android:textColor="@color/moe_header_fg_muted"
                 android:textSize="11.5sp"
                 android:textStyle="bold"
                 app:layout_constraintBottom_toBottomOf="parent"
@@ -91,9 +92,14 @@
                 app:layout_constraintBottom_toBottomOf="parent"
                 app:layout_constraintEnd_toEndOf="parent"
                 app:layout_constraintTop_toTopOf="parent"
-                app:tint="#E2E8F0" />
+                app:tint="@color/moe_header_fg" />
         </androidx.constraintlayout.widget.ConstraintLayout>
-    </androidx.constraintlayout.widget.ConstraintLayout>
+
+        <View
+            android:layout_width="match_parent"
+            android:layout_height="1dp"
+            android:background="@color/moe_divider" />
+    </LinearLayout>
 
     <FrameLayout
         android:id="@+id/fragmentContainer"

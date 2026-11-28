@@ -55,7 +55,8 @@ data class ThreadItem(
     val hasImage: Boolean = false,
     val isAnnouncement: Boolean = false,
     val boardName: String = "",
-    val previewImages: List<String> = emptyList()
+    val previewImages: List<String> = emptyList(),
+    val previewChecked: Boolean = false
 )
 
 data class ThreadListResult(

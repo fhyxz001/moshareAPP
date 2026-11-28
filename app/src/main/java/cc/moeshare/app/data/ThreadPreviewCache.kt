@@ -26,6 +26,10 @@ object ThreadPreviewCache {
         }
     }
 
+    fun markNoImages(tid: String) {
+        noImageTids[tid] = true
+    }
+
     fun invalidate(tid: String) {
         detailCache.remove(tid)
         imageCache.remove(tid)

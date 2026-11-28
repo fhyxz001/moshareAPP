@@ -23,7 +23,7 @@
             android:background="?attr/selectableItemBackgroundBorderless"
             android:contentDescription="关闭"
             android:src="@drawable/ic_back"
-            app:tint="#FFFFFF" />
+            app:tint="@color/moe_header_fg" />
 
         <TextView
             android:id="@+id/tvWebTitle"
@@ -34,8 +34,8 @@
             android:ellipsize="end"
             android:maxLines="1"
             android:text="萌享网页"
-            android:textColor="#FFFFFF"
-            android:textSize="15sp"
+            android:textColor="@color/moe_header_fg"
+            android:textSize="15.5sp"
             android:textStyle="bold" />
 
         <com.google.android.material.button.MaterialButton
@@ -46,6 +46,11 @@
             android:text="完成并同步"
             android:textColor="@color/moe_accent_orange" />
     </LinearLayout>
+
+    <View
+        android:layout_width="match_parent"
+        android:layout_height="1dp"
+        android:background="@color/moe_divider" />
 
     <ProgressBar
         android:id="@+id/progressBar"
