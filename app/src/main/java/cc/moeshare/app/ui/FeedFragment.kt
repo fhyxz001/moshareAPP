@@ -6,10 +6,11 @@ import android.view.View
 import android.view.ViewGroup
 import androidx.fragment.app.Fragment
 import androidx.lifecycle.lifecycleScope
-import androidx.recyclerview.widget.LinearLayoutManager
+import androidx.recyclerview.widget.GridLayoutManager
 import cc.moeshare.app.MoeApp
 import cc.moeshare.app.R
 import cc.moeshare.app.data.MoeParser
+import cc.moeshare.app.data.ThreadPreviewLoader
 import cc.moeshare.app.databinding.FragmentFeedBinding
 import cc.moeshare.app.ui.adapters.ThreadAdapter
 import kotlinx.coroutines.Dispatchers
@@ -27,16 +28,21 @@ class FeedFragment : Fragment() {
         ThreadDetailActivity.open(requireContext(), item.tid, item.title)
     }
 
+    private var previewLoader: ThreadPreviewLoader? = null
+
     override fun onCreateView(inflater: LayoutInflater, container: ViewGroup?, savedInstanceState: Bundle?): View {
         _b = FragmentFeedBinding.inflate(inflater, container, false)
         return b.root
     }
 
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
-        b.recyclerFeed.layoutManager = LinearLayoutManager(requireContext())
+        val span = ResponsiveUtils.gridSpanCount(requireContext())
+        b.recyclerFeed.layoutManager = GridLayoutManager(requireContext(), span)
         b.recyclerFeed.adapter = adapter
+        previewLoader = ThreadPreviewLoader(viewLifecycleOwner.lifecycleScope) { tid, imgs ->
+            if (_b != null) adapter.updatePreviewImages(tid, imgs)
+        }
 
-        // Default to 坛娘相谈室 when guest, or 最新帖子 when logged in
         if (MoeApp.instance.session.hasLoginCookie()) {
             b.chipNew.isChecked = true
             currentUrl = "https://moeshare.cc/searcher.php?sch_time=newatc"
@@ -69,6 +75,7 @@ class FeedFragment : Fragment() {
         val binding = _b ?: return
         binding.swipeRefresh.isRefreshing = true
         binding.cardNotice.visibility = View.GONE
+        previewLoader?.cancel()
 
         viewLifecycleOwner.lifecycleScope.launch {
             val res = MoeApp.instance.session.fetchHtml(currentUrl)
@@ -96,6 +103,7 @@ class FeedFragment : Fragment() {
                     adapter.submitList(emptyList())
                 } else {
                     adapter.submitList(parsed.threads)
+                    previewLoader?.startForThreads(parsed.threads)
                 }
             } else {
                 val (items, notice) = withContext(Dispatchers.Default) { MoeParser.parseSearchResults(res.html) }
@@ -105,6 +113,7 @@ class FeedFragment : Fragment() {
                     adapter.submitList(emptyList())
                 } else {
                     adapter.submitList(items)
+                    previewLoader?.startForThreads(items)
                 }
             }
         }
@@ -112,6 +121,7 @@ class FeedFragment : Fragment() {
 
     override fun onDestroyView() {
         super.onDestroyView()
+        previewLoader?.cancel()
         _b = null
     }
 }

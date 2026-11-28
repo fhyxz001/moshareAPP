@@ -18,6 +18,7 @@ class MainActivity : AppCompatActivity() {
         super.onCreate(savedInstanceState)
         b = ActivityMainBinding.inflate(layoutInflater)
         setContentView(b.root)
+        ResponsiveUtils.setupEdgeToEdge(this, b.topHeader, b.bottomNav)
 
         updateSessionBadge()
         MoeApp.instance.session.onSessionChanged = {

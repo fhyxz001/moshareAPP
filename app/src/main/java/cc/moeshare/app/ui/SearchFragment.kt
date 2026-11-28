@@ -8,10 +8,11 @@ import android.view.inputmethod.EditorInfo
 import android.widget.Toast
 import androidx.fragment.app.Fragment
 import androidx.lifecycle.lifecycleScope
-import androidx.recyclerview.widget.LinearLayoutManager
+import androidx.recyclerview.widget.GridLayoutManager
 import cc.moeshare.app.MoeApp
 import cc.moeshare.app.R
 import cc.moeshare.app.data.MoeParser
+import cc.moeshare.app.data.ThreadPreviewLoader
 import cc.moeshare.app.databinding.FragmentSearchBinding
 import cc.moeshare.app.ui.adapters.ThreadAdapter
 import kotlinx.coroutines.Dispatchers
@@ -26,6 +27,7 @@ class SearchFragment : Fragment() {
     private val adapter = ThreadAdapter { item ->
         ThreadDetailActivity.open(requireContext(), item.tid, item.title)
     }
+    private var previewLoader: ThreadPreviewLoader? = null
 
     override fun onCreateView(inflater: LayoutInflater, container: ViewGroup?, savedInstanceState: Bundle?): View {
         _b = FragmentSearchBinding.inflate(inflater, container, false)
@@ -33,8 +35,12 @@ class SearchFragment : Fragment() {
     }
 
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
-        b.recyclerSearch.layoutManager = LinearLayoutManager(requireContext())
+        val span = ResponsiveUtils.gridSpanCount(requireContext())
+        b.recyclerSearch.layoutManager = GridLayoutManager(requireContext(), span)
         b.recyclerSearch.adapter = adapter
+        previewLoader = ThreadPreviewLoader(viewLifecycleOwner.lifecycleScope) { tid, imgs ->
+            if (_b != null) adapter.updatePreviewImages(tid, imgs)
+        }
 
         b.btnDoSearch.setOnClickListener { performSearch() }
         b.etQuery.setOnEditorActionListener { _, actionId, _ ->
@@ -53,9 +59,9 @@ class SearchFragment : Fragment() {
         }
         val searchType = if (b.chipGroupSearchType.checkedChipId == R.id.chipTypeUser) "user" else "thread"
         b.tvSearchHint.text = "正在搜索 \"$kw\"..."
+        previewLoader?.cancel()
 
         viewLifecycleOwner.lifecycleScope.launch {
-            // Grab verifyhash from index first if needed
             val idxRes = MoeApp.instance.session.fetchHtml("https://moeshare.cc/index.php")
             if (_b == null) return@launch
             if (idxRes.needsChallenge) {
@@ -82,12 +88,14 @@ class SearchFragment : Fragment() {
             } else {
                 b.tvSearchHint.text = "共找到 ${items.size} 条结果"
                 adapter.submitList(items)
+                previewLoader?.startForThreads(items)
             }
         }
     }
 
     override fun onDestroyView() {
         super.onDestroyView()
+        previewLoader?.cancel()
         _b = null
     }
 }

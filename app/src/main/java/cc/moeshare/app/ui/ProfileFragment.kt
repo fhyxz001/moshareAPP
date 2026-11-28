@@ -31,6 +31,9 @@ class ProfileFragment : Fragment() {
     }
 
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
+        val basePad = resources.getDimensionPixelSize(R.dimen.page_padding)
+        ResponsiveUtils.applyReadableWidthPadding(b.scrollProfile, basePad)
+
         b.btnWebLogin.setOnClickListener {
             (activity as? MainActivity)?.openWebLogin()
         }
@@ -52,6 +55,7 @@ class ProfileFragment : Fragment() {
 
         b.btnLogout.setOnClickListener {
             MoeApp.instance.session.clearSession()
+            cc.moeshare.app.data.ThreadPreviewCache.clearAll()
             Toast.makeText(requireContext(), "已清除本地登录 Cookie", Toast.LENGTH_SHORT).show()
             refreshProfile()
         }
@@ -114,6 +118,7 @@ class ProfileFragment : Fragment() {
                 val ck = dialogBinding.etCookie.text.toString().trim()
                 val ua = dialogBinding.etUserAgent.text.toString().trim()
                 if (ck.isNotEmpty()) {
+                    cc.moeshare.app.data.ThreadPreviewCache.clearAll()
                     MoeApp.instance.session.importCookieString(ck, ua.ifEmpty { null })
                     Toast.makeText(requireContext(), "Cookie 已导入，正在刷新...", Toast.LENGTH_SHORT).show()
                     refreshProfile()

@@ -1,23 +1,49 @@
 package cc.moeshare.app.ui.adapters
 
+import android.content.Context
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
+import android.widget.ImageView
+import android.widget.LinearLayout
 import androidx.recyclerview.widget.RecyclerView
 import cc.moeshare.app.R
 import cc.moeshare.app.data.ThreadItem
+import cc.moeshare.app.data.ThreadPreviewCache
 import cc.moeshare.app.databinding.ItemThreadBinding
+import coil.load
+import coil.transform.RoundedCornersTransformation
 
 class ThreadAdapter(
     private val onThreadClick: (ThreadItem) -> Unit
 ) : RecyclerView.Adapter<ThreadAdapter.ThreadVH>() {
 
+    companion object {
+        private const val PAYLOAD_PREVIEW = "payload_preview"
+    }
+
     private val items = mutableListOf<ThreadItem>()
 
     fun submitList(list: List<ThreadItem>) {
         items.clear()
-        items.addAll(list)
+        for (item in list) {
+            val cached = ThreadPreviewCache.getImages(item.tid)
+            if (cached != null && cached.isNotEmpty() && item.previewImages.isEmpty()) {
+                items.add(item.copy(previewImages = cached))
+            } else {
+                items.add(item)
+            }
+        }
         notifyDataSetChanged()
+    }
+
+    fun updatePreviewImages(tid: String, images: List<String>) {
+        if (images.isEmpty()) return
+        val idx = items.indexOfFirst { it.tid == tid }
+        if (idx >= 0 && items[idx].previewImages != images) {
+            items[idx] = items[idx].copy(previewImages = images)
+            notifyItemChanged(idx, PAYLOAD_PREVIEW)
+        }
     }
 
     override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): ThreadVH {
@@ -29,6 +55,14 @@ class ThreadAdapter(
 
     override fun onBindViewHolder(holder: ThreadVH, position: Int) {
         holder.bind(items[position])
+    }
+
+    override fun onBindViewHolder(holder: ThreadVH, position: Int, payloads: MutableList<Any>) {
+        if (payloads.contains(PAYLOAD_PREVIEW)) {
+            holder.bindPreviews(items[position].previewImages)
+        } else {
+            super.onBindViewHolder(holder, position, payloads)
+        }
     }
 
     inner class ThreadVH(private val b: ItemThreadBinding) : RecyclerView.ViewHolder(b.root) {
@@ -98,7 +132,54 @@ class ThreadAdapter(
                 b.tvThreadStats.visibility = View.GONE
             }
 
+            bindPreviews(item.previewImages)
             b.root.setOnClickListener { onThreadClick(item) }
         }
+
+        fun bindPreviews(images: List<String>) {
+            val ctx = b.root.context
+            b.layoutPreviewImages.removeAllViews()
+            if (images.isEmpty()) {
+                b.layoutPreviewImages.visibility = View.GONE
+                return
+            }
+            b.layoutPreviewImages.visibility = View.VISIBLE
+            val shown = images.take(3)
+            val cornerPx = dp(ctx, 10).toFloat()
+
+            if (shown.size == 1) {
+                val h = ctx.resources.getDimensionPixelSize(R.dimen.thread_cover_single_height)
+                val iv = ImageView(ctx).apply {
+                    layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, h)
+                    scaleType = ImageView.ScaleType.CENTER_CROP
+                    setBackgroundResource(R.drawable.bg_badge_muted)
+                }
+                iv.load(shown[0]) {
+                    crossfade(true)
+                    transformations(RoundedCornersTransformation(cornerPx))
+                }
+                b.layoutPreviewImages.addView(iv)
+            } else {
+                val h = ctx.resources.getDimensionPixelSize(R.dimen.thread_cover_multi_height)
+                val gap = dp(ctx, 6)
+                shown.forEachIndexed { index, url ->
+                    val iv = ImageView(ctx).apply {
+                        layoutParams = LinearLayout.LayoutParams(0, h, 1f).apply {
+                            if (index > 0) marginStart = gap
+                        }
+                        scaleType = ImageView.ScaleType.CENTER_CROP
+                        setBackgroundResource(R.drawable.bg_badge_muted)
+                    }
+                    iv.load(url) {
+                        crossfade(true)
+                        transformations(RoundedCornersTransformation(cornerPx))
+                    }
+                    b.layoutPreviewImages.addView(iv)
+                }
+            }
+        }
+
+        private fun dp(ctx: Context, value: Int): Int =
+            (value * ctx.resources.displayMetrics.density).toInt()
     }
 }

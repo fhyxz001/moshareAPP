@@ -54,7 +54,8 @@ data class ThreadItem(
     val isDigest: Boolean = false,
     val hasImage: Boolean = false,
     val isAnnouncement: Boolean = false,
-    val boardName: String = ""
+    val boardName: String = "",
+    val previewImages: List<String> = emptyList()
 )
 
 data class ThreadListResult(
@@ -72,7 +73,21 @@ data class ThreadListResult(
 data class ResourceLink(
     val label: String,
     val url: String,
-    val code: String = ""
+    val code: String = "",
+    val isForumAttachment: Boolean = false
+)
+
+enum class BuyStatus {
+    SUCCESS,
+    NEEDS_CONFIRM,
+    ERROR
+}
+
+data class BuyResponse(
+    val status: BuyStatus,
+    val message: String,
+    val formAction: String = "",
+    val formFields: Map<String, String> = emptyMap()
 )
 
 data class PostFloor(
@@ -88,6 +103,7 @@ data class PostFloor(
     val images: List<String>,
     val resourceLinks: List<ResourceLink>,
     val hasPayWall: Boolean = false,
+    val payHint: String = "",
     val buyActionUrl: String? = null
 )
 

@@ -14,6 +14,9 @@ object MoeParser {
     private val WINDUID_REGEX = Regex("""var\s+winduid\s*=\s*'([^']*)'""")
     private val VERIFY_REGEX = Regex("""var\s+verifyhash\s*=\s*'([^']*)'""")
     private val TOTAL_PAGE_REGEX = Regex("""共\s*(\d+)\s*页""")
+    private val BUY_URL_REGEX = Regex("""(?:pw_ajax|job)\.php\?[^'"\s)]*action=buy[^'"\s)]*""")
+    private val PRICE_HINT_REGEX = Regex("""(?:售价|需要)[：:\s]*([0-9]+\s*[a-zA-Z\u4e00-\u9fa5]+)""")
+    private val CDATA_REGEX = Regex("""<!\[CDATA\[(.*?)]]>""", RegexOption.DOT_MATCHES_ALL)
     private val PAN_URL_REGEX = Regex("""https?://(?:pan\.baidu\.com|pan\.quark\.cn|mega\.nz|115\.com|115cdn\.com|mypikpak\.com|www\.aliyundrive\.com|www\.alipan\.com|drive\.uc\.cn|cloud\.189\.cn)[^\s"'<>]+""")
     private val MAGNET_REGEX = Regex("""magnet:\?xt=urn:btih:[a-zA-Z0-9]+[^\s"'<>]*""")
     private val CODE_REGEX = Regex("""(?:提取码|密码|访问码|pwd)[：:\s]*([a-zA-Z0-9]{3,8})""", RegexOption.IGNORE_CASE)
@@ -95,7 +98,6 @@ object MoeParser {
             }
         }
 
-        // Also support simple/ fallback tree if index didn't list manga boards
         val hasMangaBoards = categories.any { it.id == "1" && it.boards.isNotEmpty() }
         if (!hasMangaBoards) {
             val fallbackManga = BoardCategory(
@@ -351,6 +353,18 @@ object MoeParser {
         return result
     }
 
+    private fun isForumUiIcon(src: String): Boolean {
+        val lower = src.lowercase()
+        return lower.contains("images/post/smile/") ||
+            lower.contains("emotion/") ||
+            lower.contains("images/back.gif") ||
+            lower.contains("images/wind8black/") ||
+            lower.contains("images/pwicon/") ||
+            lower.contains("images/stealth.png") ||
+            lower.contains("images/post/down.gif") ||
+            (lower.endsWith(".gif") && !lower.contains("attachment/") && !lower.startsWith("http"))
+    }
+
     fun parseThreadDetail(html: String, tid: String): ThreadDetailResult {
         val doc = Jsoup.parse(html, BASE_URL)
         val (uid, uname) = extractAuth(html)
@@ -403,7 +417,6 @@ object MoeParser {
             }.orEmpty()
 
             val contentEl = floorEl.selectFirst(".tpc_content") ?: return@mapNotNull null
-
             val contentCopy = contentEl.clone()
             contentCopy.select("script, style").remove()
 
@@ -413,10 +426,8 @@ object MoeParser {
                 if (src.isNotEmpty()) {
                     val abs = resolveUrl(src)
                     img.attr("src", abs)
-                    if (!src.contains("images/post/smile/") && !src.contains("emotion/")) {
-                        if (!abs.endsWith(".gif", true) || src.contains("attachment/")) {
-                            images.add(abs)
-                        }
+                    if (!isForumUiIcon(src)) {
+                        images.add(abs)
                     }
                 }
             }
@@ -427,12 +438,29 @@ object MoeParser {
                 }
             }
 
-            val payLink = contentCopy.selectFirst("a[href*=\"pw_ajax.php\"][href*=\"buy\"], a[onclick*=\"buy\"]")
-            val hasPayWall = payLink != null ||
-                contentCopy.select(".blockquote").any { it.text().contains("售价") || it.text().contains("购买此帖") }
+            // Detect phpwind paywall / [sell] block
+            val payEl = contentCopy.selectFirst("a[href*=\"action=buy\"], [onclick*=\"action=buy\"], [onclick*=\"buy\"]")
+            val payQuote = contentCopy.select(".blockquote, .quote, .tips").firstOrNull {
+                val t = it.text()
+                t.contains("售价") || t.contains("购买") || t.contains("隐藏的内容")
+            }
+            val rawPayUrl = payEl?.let { el ->
+                val attr = el.attr("href").ifEmpty { el.attr("onclick") }
+                BUY_URL_REGEX.find(attr)?.value ?: BUY_URL_REGEX.find(el.outerHtml())?.value
+            } ?: BUY_URL_REGEX.find(contentEl.html())?.value
 
+            val hasPayWall = payEl != null || payQuote != null || rawPayUrl != null
+            val payHint = payQuote?.text()?.let { PRICE_HINT_REGEX.find(it)?.groupValues?.getOrNull(1) }.orEmpty()
+            val buyActionUrl = when {
+                rawPayUrl != null -> resolveUrl(rawPayUrl)
+                hasPayWall -> resolveUrl("pw_ajax.php?action=buy&tid=$tid&pid=$pid")
+                else -> null
+            }
+
+            // Also scan adjacent attachment blocks inside the floor if any
+            val attachLinks = floorEl.select("a[href*=\"job.php?action=download\"], a.down[href]")
+            val resourceLinks = extractResourceLinks(contentCopy, attachLinks)
             val plainText = contentCopy.text().trim()
-            val resourceLinks = extractResourceLinks(contentCopy)
 
             PostFloor(
                 pid = pid,
@@ -447,7 +475,8 @@ object MoeParser {
                 images = images.distinct(),
                 resourceLinks = resourceLinks,
                 hasPayWall = hasPayWall,
-                buyActionUrl = payLink?.attr("href")?.takeIf { it.isNotEmpty() }
+                payHint = payHint,
+                buyActionUrl = buyActionUrl
             )
         }
 
@@ -463,21 +492,62 @@ object MoeParser {
         )
     }
 
-    private fun extractResourceLinks(contentEl: Element): List<ResourceLink> {
+    fun parseBuyResponse(raw: String, fallbackAction: String): BuyResponse {
+        val inner = CDATA_REGEX.find(raw)?.groupValues?.getOrNull(1) ?: raw
+        val doc = Jsoup.parse(inner, BASE_URL)
+        val form = doc.selectFirst("form")
+        if (form != null) {
+            val action = form.attr("action").takeIf { it.isNotEmpty() }?.let { resolveUrl(it) } ?: fallbackAction
+            val fields = mutableMapOf<String, String>()
+            for (input in form.select("input[name]")) {
+                val name = input.attr("name")
+                val type = input.attr("type").lowercase()
+                if (type == "submit" || type == "button" || name.isEmpty()) continue
+                fields[name] = input.attr("value")
+            }
+            if (!fields.containsKey("step")) fields["step"] = "2"
+            val promptText = doc.body().text().trim().ifEmpty { "确认购买此帖隐藏内容？" }
+            return BuyResponse(
+                status = BuyStatus.NEEDS_CONFIRM,
+                message = promptText,
+                formAction = action,
+                formFields = fields
+            )
+        }
+
+        val text = doc.body().text().trim()
+        val isSuccess = text.contains("购买成功") ||
+            text.contains("已经购买") ||
+            text.contains("操作完成") ||
+            text.contains("ok", ignoreCase = true) && !text.contains("错误")
+        return if (isSuccess) {
+            BuyResponse(BuyStatus.SUCCESS, text.ifEmpty { "购买成功" })
+        } else {
+            BuyResponse(BuyStatus.ERROR, text.ifEmpty { "购买失败，请检查积分或前往原网页确认" })
+        }
+    }
+
+    private fun extractResourceLinks(contentEl: Element, extraAttachLinks: List<Element>): List<ResourceLink> {
         val text = contentEl.text()
-        val urls = mutableSetOf<String>()
+        val urls = linkedSetOf<String>()
         contentEl.select("a[href]").forEach { a ->
             val h = a.attr("href")
-            if (PAN_URL_REGEX.containsMatchIn(h) || MAGNET_REGEX.containsMatchIn(h)) {
+            if (PAN_URL_REGEX.containsMatchIn(h) || MAGNET_REGEX.containsMatchIn(h) || h.contains("job.php?action=download")) {
                 urls.add(h)
             }
+        }
+        extraAttachLinks.forEach { a ->
+            val h = a.attr("href")
+            if (h.isNotEmpty()) urls.add(resolveUrl(h))
         }
         PAN_URL_REGEX.findAll(text).forEach { urls.add(it.value) }
         MAGNET_REGEX.findAll(text).forEach { urls.add(it.value) }
 
         val code = CODE_REGEX.find(text)?.groupValues?.getOrNull(1).orEmpty()
         return urls.map { u ->
+            val isAttach = u.contains("job.php?action=download")
             val label = when {
+                isAttach -> "论坛附件下载"
                 u.contains("baidu") -> "百度网盘"
                 u.contains("quark") -> "夸克网盘"
                 u.contains("115") -> "115网盘"
@@ -487,7 +557,7 @@ object MoeParser {
                 u.startsWith("magnet:") -> "磁力链接"
                 else -> "分享链接"
             }
-            ResourceLink(label = label, url = u, code = code)
+            ResourceLink(label = label, url = u, code = code, isForumAttachment = isAttach)
         }
     }
 

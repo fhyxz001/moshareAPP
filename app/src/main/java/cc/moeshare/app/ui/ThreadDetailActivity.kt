@@ -11,7 +11,12 @@ import androidx.appcompat.app.AppCompatActivity
 import androidx.lifecycle.lifecycleScope
 import androidx.recyclerview.widget.LinearLayoutManager
 import cc.moeshare.app.MoeApp
+import cc.moeshare.app.R
+import cc.moeshare.app.data.BuyStatus
 import cc.moeshare.app.data.MoeParser
+import cc.moeshare.app.data.PostFloor
+import cc.moeshare.app.data.ThreadDetailResult
+import cc.moeshare.app.data.ThreadPreviewCache
 import cc.moeshare.app.databinding.ActivityThreadDetailBinding
 import cc.moeshare.app.ui.adapters.PostFloorAdapter
 import kotlinx.coroutines.Dispatchers
@@ -42,15 +47,18 @@ class ThreadDetailActivity : AppCompatActivity() {
 
     private val adapter = PostFloorAdapter(
         onImageClick = { imgUrl -> ImageViewerActivity.open(this, imgUrl) },
-        onBuyOrWebClick = {
-            WebBrowserActivity.open(this, threadUrl(currentPage), "购买 / 查看完整帖子")
-        }
+        onBuyClick = { post -> purchaseFloor(post) },
+        onResourceOpenClick = { res -> WebBrowserActivity.open(this, res.url, res.label) }
     )
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         b = ActivityThreadDetailBinding.inflate(layoutInflater)
         setContentView(b.root)
+        ResponsiveUtils.setupEdgeToEdge(this, b.topHeader, b.bottomBar)
+
+        val basePad = resources.getDimensionPixelSize(R.dimen.page_padding)
+        ResponsiveUtils.applyReadableWidthPadding(b.recyclerPosts, basePad)
 
         tid = intent.getStringExtra(EXTRA_TID) ?: ""
         b.tvTitle.text = intent.getStringExtra(EXTRA_TITLE) ?: "帖子详情"
@@ -61,11 +69,11 @@ class ThreadDetailActivity : AppCompatActivity() {
         b.btnNoticeWeb.setOnClickListener {
             WebBrowserActivity.open(this, threadUrl(currentPage), b.tvTitle.text.toString())
         }
-        b.btnNoticeRetry.setOnClickListener { loadThread(currentPage) }
+        b.btnNoticeRetry.setOnClickListener { loadThread(currentPage, forceRefresh = true) }
 
         b.recyclerPosts.layoutManager = LinearLayoutManager(this)
         b.recyclerPosts.adapter = adapter
-        b.swipeRefresh.setOnRefreshListener { loadThread(currentPage) }
+        b.swipeRefresh.setOnRefreshListener { loadThread(currentPage, forceRefresh = true) }
 
         b.btnPrevPage.setOnClickListener { if (currentPage > 1) loadThread(currentPage - 1) }
         b.btnNextPage.setOnClickListener { if (currentPage < totalPages) loadThread(currentPage + 1) }
@@ -78,7 +86,14 @@ class ThreadDetailActivity : AppCompatActivity() {
         if (page <= 1) "https://moeshare.cc/read-htm-tid-$tid.html"
         else "https://moeshare.cc/read-htm-tid-$tid-page-$page.html"
 
-    private fun loadThread(page: Int) {
+    private fun loadThread(page: Int, forceRefresh: Boolean = false) {
+        if (page == 1 && !forceRefresh) {
+            ThreadPreviewCache.getDetail(tid)?.let { cached ->
+                applyParsedDetail(cached)
+                return
+            }
+        }
+
         b.swipeRefresh.isRefreshing = true
         b.cardNotice.visibility = View.GONE
         lifecycleScope.launch {
@@ -97,22 +112,131 @@ class ThreadDetailActivity : AppCompatActivity() {
             }
 
             val parsed = withContext(Dispatchers.Default) { MoeParser.parseThreadDetail(res.html, tid) }
-            if (parsed.title.isNotEmpty()) b.tvTitle.text = parsed.title
-            fid = parsed.fid
-            verifyHash = parsed.verifyHash
-            currentPage = parsed.currentPage
-            totalPages = parsed.totalPages
-
-            b.tvPageInfo.text = "$currentPage/$totalPages"
-            b.btnPrevPage.isEnabled = currentPage > 1
-            b.btnNextPage.isEnabled = currentPage < totalPages
-
-            if (parsed.posts.isEmpty()) {
-                b.cardNotice.visibility = View.VISIBLE
-                b.tvNoticeText.text = parsed.noticeMessage ?: "暂无可解析的楼层内容，可尝试点击原网页查看。"
+            if (page == 1 && parsed.posts.isNotEmpty()) {
+                ThreadPreviewCache.putDetail(tid, parsed)
             }
-            adapter.submitList(parsed.posts)
-            b.recyclerPosts.scrollToPosition(0)
+            applyParsedDetail(parsed)
+        }
+    }
+
+    private fun applyParsedDetail(parsed: ThreadDetailResult) {
+        if (parsed.title.isNotEmpty()) b.tvTitle.text = parsed.title
+        fid = parsed.fid
+        verifyHash = parsed.verifyHash
+        currentPage = parsed.currentPage
+        totalPages = parsed.totalPages
+
+        b.tvPageInfo.text = "$currentPage/$totalPages"
+        b.btnPrevPage.isEnabled = currentPage > 1
+        b.btnNextPage.isEnabled = currentPage < totalPages
+
+        if (parsed.posts.isEmpty()) {
+            b.cardNotice.visibility = View.VISIBLE
+            b.tvNoticeText.text = parsed.noticeMessage ?: "暂无可解析的楼层内容，可尝试点击原网页查看。"
+        } else {
+            b.cardNotice.visibility = View.GONE
+        }
+        adapter.submitList(parsed.posts)
+        b.recyclerPosts.scrollToPosition(0)
+    }
+
+    private fun purchaseFloor(post: PostFloor) {
+        if (!MoeApp.instance.session.hasLoginCookie()) {
+            Toast.makeText(this, "请先登录后再购买下载链接", Toast.LENGTH_SHORT).show()
+            WebBrowserActivity.open(this, "https://moeshare.cc/login.php", "登录")
+            return
+        }
+        val baseAction = post.buyActionUrl ?: "https://moeshare.cc/pw_ajax.php?action=buy&tid=$tid&pid=${post.pid}"
+        val sep = if (baseAction.contains("?")) "&" else "?"
+        val buyUrl = buildString {
+            append(baseAction)
+            if (!baseAction.contains("verify=") && verifyHash.isNotEmpty()) {
+                append("${sep}verify=$verifyHash&nowtime=${System.currentTimeMillis()}")
+            } else {
+                append("${sep}nowtime=${System.currentTimeMillis()}")
+            }
+        }
+
+        b.swipeRefresh.isRefreshing = true
+        lifecycleScope.launch {
+            val res = MoeApp.instance.session.fetchHtml(buyUrl)
+            b.swipeRefresh.isRefreshing = false
+
+            if (res.needsChallenge) {
+                WebBrowserActivity.open(this@ThreadDetailActivity, threadUrl(currentPage), "验证并购买")
+                return@launch
+            }
+            if (res.html.isEmpty()) {
+                Toast.makeText(this@ThreadDetailActivity, res.error ?: "购买请求失败", Toast.LENGTH_SHORT).show()
+                return@launch
+            }
+
+            val parsed = withContext(Dispatchers.Default) {
+                MoeParser.parseBuyResponse(res.html, baseAction)
+            }
+            when (parsed.status) {
+                BuyStatus.SUCCESS -> {
+                    Toast.makeText(this@ThreadDetailActivity, "${parsed.message}，正在刷新下载链接...", Toast.LENGTH_SHORT).show()
+                    ThreadPreviewCache.invalidate(tid)
+                    loadThread(currentPage, forceRefresh = true)
+                }
+                BuyStatus.NEEDS_CONFIRM -> {
+                    AlertDialog.Builder(this@ThreadDetailActivity)
+                        .setTitle("确认购买解锁")
+                        .setMessage(parsed.message)
+                        .setPositiveButton("确认购买") { _, _ ->
+                            confirmPurchase(parsed.formAction, parsed.formFields)
+                        }
+                        .setNeutralButton("原网页购买") { _, _ ->
+                            WebBrowserActivity.open(this@ThreadDetailActivity, threadUrl(currentPage), "购买帖子")
+                        }
+                        .setNegativeButton("取消", null)
+                        .show()
+                }
+                BuyStatus.ERROR -> {
+                    AlertDialog.Builder(this@ThreadDetailActivity)
+                        .setTitle("购买提示")
+                        .setMessage(parsed.message)
+                        .setPositiveButton("刷新帖子") { _, _ ->
+                            ThreadPreviewCache.invalidate(tid)
+                            loadThread(currentPage, forceRefresh = true)
+                        }
+                        .setNeutralButton("原网页打开") { _, _ ->
+                            WebBrowserActivity.open(this@ThreadDetailActivity, threadUrl(currentPage), "购买帖子")
+                        }
+                        .setNegativeButton("关闭", null)
+                        .show()
+                }
+            }
+        }
+    }
+
+    private fun confirmPurchase(actionUrl: String, fields: Map<String, String>) {
+        b.swipeRefresh.isRefreshing = true
+        lifecycleScope.launch {
+            val res = MoeApp.instance.session.postForm(actionUrl, fields)
+            b.swipeRefresh.isRefreshing = false
+
+            val parsed = withContext(Dispatchers.Default) {
+                MoeParser.parseBuyResponse(res.html, actionUrl)
+            }
+            if (parsed.status == BuyStatus.SUCCESS) {
+                Toast.makeText(this@ThreadDetailActivity, "购买成功，已解锁下载链接！", Toast.LENGTH_SHORT).show()
+                ThreadPreviewCache.invalidate(tid)
+                loadThread(currentPage, forceRefresh = true)
+            } else {
+                AlertDialog.Builder(this@ThreadDetailActivity)
+                    .setTitle("购买结果")
+                    .setMessage(parsed.message)
+                    .setPositiveButton("刷新查看") { _, _ ->
+                        ThreadPreviewCache.invalidate(tid)
+                        loadThread(currentPage, forceRefresh = true)
+                    }
+                    .setNeutralButton("原网页购买") { _, _ ->
+                        WebBrowserActivity.open(this@ThreadDetailActivity, threadUrl(currentPage), "购买帖子")
+                    }
+                    .show()
+            }
         }
     }
 
@@ -155,12 +279,13 @@ class ThreadDetailActivity : AppCompatActivity() {
                     "atc_autourl" to "1"
                 )
             )
+            ThreadPreviewCache.invalidate(tid)
             if (res.html.contains("发帖成功") || res.html.contains("操作完成") || res.finalUrl.contains("read")) {
                 Toast.makeText(this@ThreadDetailActivity, "回复成功", Toast.LENGTH_SHORT).show()
-                loadThread(totalPages)
+                loadThread(totalPages, forceRefresh = true)
             } else {
                 Toast.makeText(this@ThreadDetailActivity, "已提交，请刷新或前往原网页确认", Toast.LENGTH_SHORT).show()
-                loadThread(currentPage)
+                loadThread(currentPage, forceRefresh = true)
             }
         }
     }

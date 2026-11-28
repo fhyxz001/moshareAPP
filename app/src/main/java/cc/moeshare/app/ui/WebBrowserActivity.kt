@@ -15,6 +15,7 @@ import android.widget.Toast
 import androidx.activity.OnBackPressedCallback
 import androidx.appcompat.app.AppCompatActivity
 import cc.moeshare.app.MoeApp
+import cc.moeshare.app.data.ThreadPreviewCache
 import cc.moeshare.app.databinding.ActivityWebBrowserBinding
 
 class WebBrowserActivity : AppCompatActivity() {
@@ -39,6 +40,7 @@ class WebBrowserActivity : AppCompatActivity() {
         super.onCreate(savedInstanceState)
         b = ActivityWebBrowserBinding.inflate(layoutInflater)
         setContentView(b.root)
+        ResponsiveUtils.setupEdgeToEdge(this, b.topHeader, b.webView)
 
         val startUrl = intent.getStringExtra(EXTRA_URL) ?: "https://moeshare.cc/"
         val initTitle = intent.getStringExtra(EXTRA_TITLE) ?: "萌享网页"
@@ -51,7 +53,6 @@ class WebBrowserActivity : AppCompatActivity() {
         b.webView.settings.apply {
             javaScriptEnabled = true
             domStorageEnabled = true
-            databaseEnabled = true
             useWideViewPort = true
             loadWithOverviewMode = true
             builtInZoomControls = true
@@ -110,6 +111,7 @@ class WebBrowserActivity : AppCompatActivity() {
 
     private fun syncAndFinish() {
         CookieManager.getInstance().flush()
+        ThreadPreviewCache.clearAll()
         MoeApp.instance.session.reloadOriginAnchor()
         MoeApp.instance.session.onSessionChanged?.invoke()
         finish()

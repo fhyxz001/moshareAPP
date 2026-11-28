@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Compact phones (< 360dp) -->
+    <dimen name="page_padding">10dp</dimen>
+    <dimen name="card_margin_bottom">8dp</dimen>
+    <dimen name="card_padding">12dp</dimen>
+    <dimen name="card_radius">14dp</dimen>
+    <dimen name="header_height">62dp</dimen>
+    <dimen name="sub_header_height">54dp</dimen>
+    <dimen name="header_logo_width">148dp</dimen>
+    <dimen name="header_logo_height">36dp</dimen>
+    <dimen name="thread_cover_single_height">160dp</dimen>
+    <dimen name="thread_cover_multi_height">100dp</dimen>
+    <dimen name="profile_hero_height">118dp</dimen>
+    <dimen name="text_thread_title">14.5sp</dimen>
+</resources>

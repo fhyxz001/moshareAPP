@@ -94,7 +94,7 @@ class MoeParserTest {
     }
 
     @Test
-    fun parseThreadDetail_extractsFloorAndCloudLink() {
+    fun parseThreadDetail_extractsFloorImagesPaywallAndCloudLink() {
         val html = """
             <html><head><title>测试漫画帖 - 萌享|MoeShare</title></head><body>
             <script>var verifyhash = 'xyz';var winduid = '100';var windid = 'tester';</script>
@@ -105,8 +105,13 @@ class MoeParserTest {
               <div class="readLevel">级别: Lv.5</div>
               <div class="tipTop"><a class="s2">楼主</a> 发表于: 2026-11-28</div>
               <div class="tpc_content">
-                分享链接：<a href="https://pan.baidu.com/s/1abcdefg">https://pan.baidu.com/s/1abcdefg</a> 提取码：m123
+                <img src="images/back.gif" />
+                <img src="images/post/smile/default/1.gif" />
                 <img src="attachment/Mon_2611/sample.jpg" />
+                <blockquote class="blockquote">本部分内容设定了隐藏,需要购买后才能查看,当前售价: 2 MB
+                  <input type="button" value="购买" onclick="sendmsg('pw_ajax.php?action=buy&tid=123&pid=tpc', '', this.id)" />
+                </blockquote>
+                分享链接：<a href="https://pan.baidu.com/s/1abcdefg">https://pan.baidu.com/s/1abcdefg</a> 提取码：m123
               </div>
             </div>
             </body></html>
@@ -121,8 +126,32 @@ class MoeParserTest {
         assertEquals("42", post.uid)
         assertEquals(1, post.images.size)
         assertEquals("https://moeshare.cc/attachment/Mon_2611/sample.jpg", post.images.first())
+        assertTrue(post.hasPayWall)
+        assertEquals("2 MB", post.payHint)
+        assertEquals("https://moeshare.cc/pw_ajax.php?action=buy&tid=123&pid=tpc", post.buyActionUrl)
         assertEquals(1, post.resourceLinks.size)
         assertEquals("百度网盘", post.resourceLinks.first().label)
         assertEquals("m123", post.resourceLinks.first().code)
+    }
+
+    @Test
+    fun parseBuyResponse_handlesConfirmFormAndSuccessXml() {
+        val confirmXml = """
+            <?xml version="1.0" encoding="utf-8"?><ajax><![CDATA[
+            <form action="pw_ajax.php?action=buy&tid=123&pid=tpc" method="post">
+              <input type="hidden" name="step" value="2" />
+              <input type="hidden" name="verify" value="xyz" />
+              确定花 2 MB 购买此帖内容？
+            </form>
+            ]]></ajax>
+        """.trimIndent()
+        val confirm = MoeParser.parseBuyResponse(confirmXml, "https://moeshare.cc/pw_ajax.php?action=buy")
+        assertEquals(BuyStatus.NEEDS_CONFIRM, confirm.status)
+        assertEquals("2", confirm.formFields["step"])
+        assertEquals("xyz", confirm.formFields["verify"])
+
+        val okXml = """<?xml version="1.0" encoding="utf-8"?><ajax><![CDATA[购买成功!]]></ajax>"""
+        val ok = MoeParser.parseBuyResponse(okXml, "")
+        assertEquals(BuyStatus.SUCCESS, ok.status)
     }
 }

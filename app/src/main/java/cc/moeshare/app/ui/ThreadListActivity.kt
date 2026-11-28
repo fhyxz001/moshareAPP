@@ -8,10 +8,11 @@ import android.widget.Toast
 import androidx.appcompat.app.AppCompatActivity
 import androidx.lifecycle.lifecycleScope
 import androidx.recyclerview.widget.ConcatAdapter
-import androidx.recyclerview.widget.LinearLayoutManager
+import androidx.recyclerview.widget.GridLayoutManager
 import cc.moeshare.app.MoeApp
 import cc.moeshare.app.data.BoardCategory
 import cc.moeshare.app.data.MoeParser
+import cc.moeshare.app.data.ThreadPreviewLoader
 import cc.moeshare.app.data.TopicFilter
 import cc.moeshare.app.databinding.ActivityThreadListBinding
 import cc.moeshare.app.ui.adapters.BoardAdapter
@@ -50,12 +51,19 @@ class ThreadListActivity : AppCompatActivity() {
         ThreadDetailActivity.open(this, item.tid, item.title)
     }
 
-    private val concatAdapter = ConcatAdapter(subBoardAdapter, threadAdapter)
+    private val concatAdapter = ConcatAdapter(
+        ConcatAdapter.Config.Builder().setIsolateViewTypes(false).build(),
+        subBoardAdapter,
+        threadAdapter
+    )
+
+    private lateinit var previewLoader: ThreadPreviewLoader
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         b = ActivityThreadListBinding.inflate(layoutInflater)
         setContentView(b.root)
+        ResponsiveUtils.setupEdgeToEdge(this, b.topHeader, b.pagerBar)
 
         fid = intent.getStringExtra(EXTRA_FID) ?: "9"
         val title = intent.getStringExtra(EXTRA_TITLE) ?: "版块"
@@ -71,9 +79,21 @@ class ThreadListActivity : AppCompatActivity() {
         }
         b.btnNoticeRetry.setOnClickListener { loadPage(currentPage) }
 
-        b.recyclerThreads.layoutManager = LinearLayoutManager(this)
+        val span = ResponsiveUtils.gridSpanCount(this)
+        val glm = GridLayoutManager(this, span)
+        glm.spanSizeLookup = object : GridLayoutManager.SpanSizeLookup() {
+            override fun getSpanSize(position: Int): Int {
+                val subCount = subBoardAdapter.itemCount
+                return if (position < subCount && subBoardAdapter.getItemViewType(position) != 2) span else 1
+            }
+        }
+        b.recyclerThreads.layoutManager = glm
         b.recyclerThreads.adapter = concatAdapter
         b.swipeRefresh.setOnRefreshListener { loadPage(currentPage) }
+
+        previewLoader = ThreadPreviewLoader(lifecycleScope) { tid, imgs ->
+            threadAdapter.updatePreviewImages(tid, imgs)
+        }
 
         b.btnPrevPage.setOnClickListener {
             if (currentPage > 1) loadPage(currentPage - 1)
@@ -83,6 +103,11 @@ class ThreadListActivity : AppCompatActivity() {
         }
 
         loadPage(1)
+    }
+
+    override fun onDestroy() {
+        super.onDestroy()
+        if (::previewLoader.isInitialized) previewLoader.cancel()
     }
 
     private fun buildPageUrl(page: Int): String {
@@ -99,6 +124,7 @@ class ThreadListActivity : AppCompatActivity() {
         val url = buildPageUrl(page)
         b.swipeRefresh.isRefreshing = true
         b.cardNotice.visibility = View.GONE
+        previewLoader.cancel()
 
         lifecycleScope.launch {
             val res = MoeApp.instance.session.fetchHtml(url)
@@ -144,6 +170,7 @@ class ThreadListActivity : AppCompatActivity() {
             } else {
                 threadAdapter.submitList(parsed.threads)
                 b.recyclerThreads.scrollToPosition(0)
+                previewLoader.startForThreads(parsed.threads)
             }
         }
     }

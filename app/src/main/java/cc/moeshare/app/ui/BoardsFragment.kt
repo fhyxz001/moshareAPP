@@ -7,7 +7,7 @@ import android.view.ViewGroup
 import android.widget.Toast
 import androidx.fragment.app.Fragment
 import androidx.lifecycle.lifecycleScope
-import androidx.recyclerview.widget.LinearLayoutManager
+import androidx.recyclerview.widget.GridLayoutManager
 import cc.moeshare.app.MoeApp
 import cc.moeshare.app.data.BoardCategory
 import cc.moeshare.app.data.ForumBoard
@@ -44,7 +44,14 @@ class BoardsFragment : Fragment() {
     }
 
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
-        b.recyclerBoards.layoutManager = LinearLayoutManager(requireContext())
+        val span = ResponsiveUtils.gridSpanCount(requireContext())
+        val glm = GridLayoutManager(requireContext(), span)
+        glm.spanSizeLookup = object : GridLayoutManager.SpanSizeLookup() {
+            override fun getSpanSize(position: Int): Int {
+                return if (adapter.getItemViewType(position) == 2) 1 else span
+            }
+        }
+        b.recyclerBoards.layoutManager = glm
         b.recyclerBoards.adapter = adapter
         b.swipeRefresh.setOnRefreshListener { loadBoards() }
         adapter.submitHome(defaultInitialCategories(), SiteStats(), null)

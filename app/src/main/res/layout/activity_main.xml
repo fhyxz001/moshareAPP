@@ -9,7 +9,7 @@
     <FrameLayout
         android:id="@+id/topHeader"
         android:layout_width="0dp"
-        android:layout_height="70dp"
+        android:layout_height="wrap_content"
         android:background="@color/moe_header_bg"
         app:layout_constraintEnd_toEndOf="parent"
         app:layout_constraintStart_toStartOf="parent"
@@ -27,49 +27,57 @@
             android:layout_height="match_parent"
             android:background="@drawable/bg_header_gradient" />
 
-        <LinearLayout
+        <androidx.constraintlayout.widget.ConstraintLayout
             android:layout_width="match_parent"
-            android:layout_height="match_parent"
-            android:gravity="center_vertical"
-            android:orientation="horizontal"
-            android:paddingHorizontal="14dp">
+            android:layout_height="@dimen/header_height"
+            android:paddingHorizontal="@dimen/page_padding">
 
             <ImageView
                 android:id="@+id/ivBrandLogo"
-                android:layout_width="184dp"
-                android:layout_height="44dp"
+                android:layout_width="0dp"
+                android:layout_height="@dimen/header_logo_height"
                 android:adjustViewBounds="true"
                 android:contentDescription="@string/app_name"
                 android:scaleType="fitStart"
-                android:src="@drawable/moeshare_logo_banner" />
-
-            <View
-                android:layout_width="0dp"
-                android:layout_height="1dp"
-                android:layout_weight="1" />
+                android:src="@drawable/moeshare_logo_banner"
+                app:layout_constraintBottom_toBottomOf="parent"
+                app:layout_constraintEnd_toStartOf="@id/tvSessionBadge"
+                app:layout_constraintHorizontal_bias="0"
+                app:layout_constraintStart_toStartOf="parent"
+                app:layout_constraintTop_toTopOf="parent"
+                app:layout_constraintWidth_max="@dimen/header_logo_width" />
 
             <TextView
                 android:id="@+id/tvSessionBadge"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
+                android:layout_marginEnd="6dp"
                 android:background="@drawable/bg_pill_glass"
-                android:paddingHorizontal="12dp"
+                android:ellipsize="end"
+                android:maxLines="1"
+                android:maxWidth="110dp"
+                android:paddingHorizontal="10dp"
                 android:paddingVertical="5dp"
                 android:text="访客模式"
                 android:textColor="#F8FAFC"
-                android:textSize="12sp"
-                android:textStyle="bold" />
+                android:textSize="11.5sp"
+                android:textStyle="bold"
+                app:layout_constraintBottom_toBottomOf="parent"
+                app:layout_constraintEnd_toStartOf="@id/btnOpenWeb"
+                app:layout_constraintTop_toTopOf="parent" />
 
             <ImageButton
                 android:id="@+id/btnOpenWeb"
-                android:layout_width="38dp"
-                android:layout_height="38dp"
-                android:layout_marginStart="6dp"
+                android:layout_width="36dp"
+                android:layout_height="36dp"
                 android:background="?attr/selectableItemBackgroundBorderless"
                 android:contentDescription="打开原网页"
                 android:src="@drawable/ic_web"
+                app:layout_constraintBottom_toBottomOf="parent"
+                app:layout_constraintEnd_toEndOf="parent"
+                app:layout_constraintTop_toTopOf="parent"
                 app:tint="#E2E8F0" />
-        </LinearLayout>
+        </androidx.constraintlayout.widget.ConstraintLayout>
     </FrameLayout>
 
     <FrameLayout
@@ -93,7 +101,7 @@
     <com.google.android.material.bottomnavigation.BottomNavigationView
         android:id="@+id/bottomNav"
         android:layout_width="0dp"
-        android:layout_height="68dp"
+        android:layout_height="wrap_content"
         android:background="@color/moe_nav_bg"
         app:elevation="0dp"
         app:itemActiveIndicatorStyle="@style/Widget.Material3.BottomNavigationView.ActiveIndicator"

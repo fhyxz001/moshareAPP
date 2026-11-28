@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Standard phones (360dp - 599dp) -->
+    <dimen name="page_padding">12dp</dimen>
+    <dimen name="card_margin_bottom">10dp</dimen>
+    <dimen name="card_padding">14dp</dimen>
+    <dimen name="card_radius">16dp</dimen>
+    <dimen name="header_height">70dp</dimen>
+    <dimen name="sub_header_height">58dp</dimen>
+    <dimen name="header_logo_width">184dp</dimen>
+    <dimen name="header_logo_height">44dp</dimen>
+    <dimen name="thread_cover_single_height">180dp</dimen>
+    <dimen name="thread_cover_multi_height">114dp</dimen>
+    <dimen name="profile_hero_height">126dp</dimen>
+    <dimen name="text_thread_title">15sp</dimen>
+</resources>

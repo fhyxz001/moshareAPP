@@ -15,6 +15,7 @@ import androidx.core.text.HtmlCompat
 import androidx.recyclerview.widget.RecyclerView
 import cc.moeshare.app.R
 import cc.moeshare.app.data.PostFloor
+import cc.moeshare.app.data.ResourceLink
 import cc.moeshare.app.databinding.ItemPostFloorBinding
 import coil.load
 import coil.transform.CircleCropTransformation
@@ -23,7 +24,8 @@ import com.google.android.material.button.MaterialButton
 
 class PostFloorAdapter(
     private val onImageClick: (String) -> Unit,
-    private val onBuyOrWebClick: (PostFloor) -> Unit
+    private val onBuyClick: (PostFloor) -> Unit,
+    private val onResourceOpenClick: ((ResourceLink) -> Unit)? = null
 ) : RecyclerView.Adapter<PostFloorAdapter.FloorVH>() {
 
     private val items = mutableListOf<PostFloor>()
@@ -86,7 +88,7 @@ class PostFloorAdapter(
                             ViewGroup.LayoutParams.WRAP_CONTENT
                         ).apply { topMargin = dp(ctx, 8) }
                         adjustViewBounds = true
-                        maxHeight = dp(ctx, 380)
+                        maxHeight = dp(ctx, 420)
                         scaleType = ImageView.ScaleType.FIT_CENTER
                         setOnClickListener { onImageClick(imgUrl) }
                     }
@@ -104,7 +106,7 @@ class PostFloorAdapter(
             if (post.resourceLinks.isNotEmpty()) {
                 b.containerResources.visibility = View.VISIBLE
                 val headerTv = TextView(ctx).apply {
-                    text = "检测到资源分享链接（点击复制）"
+                    text = "已解锁资源链接（点击复制 / 下载）"
                     textSize = 11f
                     setTextColor(ctx.getColor(R.color.moe_accent_teal))
                     setPadding(dp(ctx, 4), 0, 0, dp(ctx, 4))
@@ -125,10 +127,14 @@ class PostFloorAdapter(
                         setIconResource(R.drawable.ic_copy)
                         setIconTintResource(R.color.moe_accent_teal)
                         setOnClickListener {
-                            val cm = ctx.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-                            val copyText = if (res.code.isNotEmpty()) "${res.url} 提取码: ${res.code}" else res.url
-                            cm.setPrimaryClip(ClipData.newPlainText("MoeShareResource", copyText))
-                            Toast.makeText(ctx, "已复制 ${res.label} 链接", Toast.LENGTH_SHORT).show()
+                            if (res.isForumAttachment && onResourceOpenClick != null) {
+                                onResourceOpenClick.invoke(res)
+                            } else {
+                                val cm = ctx.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                                val copyText = if (res.code.isNotEmpty()) "${res.url} 提取码: ${res.code}" else res.url
+                                cm.setPrimaryClip(ClipData.newPlainText("MoeShareResource", copyText))
+                                Toast.makeText(ctx, "已复制 ${res.label} 链接", Toast.LENGTH_SHORT).show()
+                            }
                         }
                     }
                     b.containerResources.addView(btn)
@@ -139,7 +145,9 @@ class PostFloorAdapter(
 
             if (post.hasPayWall) {
                 b.btnBuyPost.visibility = View.VISIBLE
-                b.btnBuyPost.setOnClickListener { onBuyOrWebClick(post) }
+                val priceTag = if (post.payHint.isNotEmpty()) " (${post.payHint})" else ""
+                b.btnBuyPost.text = "🔓 购买并解锁下载链接$priceTag"
+                b.btnBuyPost.setOnClickListener { onBuyClick(post) }
             } else {
                 b.btnBuyPost.visibility = View.GONE
             }

@@ -7,8 +7,9 @@
     android:orientation="vertical">
 
     <FrameLayout
+        android:id="@+id/topHeader"
         android:layout_width="match_parent"
-        android:layout_height="58dp"
+        android:layout_height="wrap_content"
         android:background="@color/moe_header_bg">
 
         <ImageView
@@ -25,7 +26,7 @@
 
         <LinearLayout
             android:layout_width="match_parent"
-            android:layout_height="match_parent"
+            android:layout_height="@dimen/sub_header_height"
             android:gravity="center_vertical"
             android:orientation="horizontal"
             android:paddingHorizontal="8dp">
@@ -127,25 +128,29 @@
 
     <!-- Bottom Bar: Pager + Reply -->
     <LinearLayout
+        android:id="@+id/bottomBar"
         android:layout_width="match_parent"
-        android:layout_height="50dp"
+        android:layout_height="wrap_content"
         android:background="@color/moe_surface"
         android:gravity="center_vertical"
+        android:minHeight="50dp"
         android:orientation="horizontal"
-        android:paddingHorizontal="10dp">
+        android:paddingHorizontal="10dp"
+        android:paddingVertical="4dp">
 
         <com.google.android.material.button.MaterialButton
             android:id="@+id/btnPrevPage"
             style="@style/Widget.Material3.Button.TextButton"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
+            android:minWidth="48dp"
             android:text="上页" />
 
         <TextView
             android:id="@+id/tvPageInfo"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:paddingHorizontal="6dp"
+            android:paddingHorizontal="4dp"
             android:text="1/1"
             android:textColor="@color/moe_text_secondary"
             android:textSize="12sp" />
@@ -155,6 +160,7 @@
             style="@style/Widget.Material3.Button.TextButton"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
+            android:minWidth="48dp"
             android:text="下页" />
 
         <View
