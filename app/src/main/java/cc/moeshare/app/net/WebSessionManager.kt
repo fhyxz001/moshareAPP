@@ -11,9 +11,13 @@ import android.webkit.WebResourceRequest
 import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
+import cc.moeshare.app.data.AppPreferences
 import cc.moeshare.app.data.MoeParser
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
@@ -26,29 +30,20 @@ import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicLong
 
-data class FetchResult(
-    val html: String,
-    val finalUrl: String,
-    val statusCode: Int,
-    val needsChallenge: Boolean,
-    val error: String? = null
+data class SessionState(
+    val isLoggedIn: Boolean = false,
+    val version: Long = 0L
 )
 
-class WebSessionManager(private val appContext: Context) {
+class WebSessionManager(
+    private val appContext: Context,
+    private val prefs: AppPreferences
+) : NetworkClient {
 
     companion object {
-        private const val PREFS_NAME = "moeshare_prefs"
-        private const val KEY_COOKIE = "saved_cookie"
-        private const val KEY_UA = "saved_ua"
-        private const val KEY_DARK_MODE = "ui_dark_mode_v2"
-        private const val KEY_WATERFALL_MODE = "thread_waterfall_mode_v2"
-        private const val KEY_BANGUMI_ENABLED = "bangumi_cover_enabled"
-        private const val KEY_BANGUMI_API_BASE = "bangumi_api_base"
-        private const val KEY_BANGUMI_TOKEN = "bangumi_api_token"
         private const val ORIGIN_URL = "https://moeshare.cc/simple/"
     }
 
-    private val prefs = appContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
     private val mainHandler = Handler(Looper.getMainLooper())
     private val initMutex = Mutex()
     private var webView: WebView? = null
@@ -56,7 +51,8 @@ class WebSessionManager(private val appContext: Context) {
     private val reqCounter = AtomicLong(1)
     private val pendingRequests = ConcurrentHashMap<String, CompletableDeferred<FetchResult>>()
 
-    var onSessionChanged: (() -> Unit)? = null
+    private val _sessionState = MutableStateFlow(SessionState(isLoggedIn = hasLoginCookie(), version = 0L))
+    val sessionState: StateFlow<SessionState> = _sessionState.asStateFlow()
 
     private val fallbackOkHttp: OkHttpClient by lazy {
         OkHttpClient.Builder()
@@ -75,41 +71,14 @@ class WebSessionManager(private val appContext: Context) {
     }
 
     fun getEffectiveUserAgent(): String {
-        val custom = prefs.getString(KEY_UA, "")?.trim().orEmpty()
+        val custom = prefs.getSavedUserAgent()
         return custom.ifEmpty { defaultUserAgent }
     }
 
-    fun isDarkMode(): Boolean = prefs.getBoolean(KEY_DARK_MODE, false)
-
-    fun setDarkMode(enabled: Boolean) {
-        prefs.edit().putBoolean(KEY_DARK_MODE, enabled).apply()
-    }
-
-    fun isWaterfallMode(): Boolean = prefs.getBoolean(KEY_WATERFALL_MODE, false)
-
-    fun setWaterfallMode(enabled: Boolean) {
-        prefs.edit().putBoolean(KEY_WATERFALL_MODE, enabled).apply()
-    }
-
-    fun isBangumiCoverEnabled(): Boolean = prefs.getBoolean(KEY_BANGUMI_ENABLED, true)
-
-    fun getBangumiApiBase(): String =
-        BangumiClient.normalizeApiBase(prefs.getString(KEY_BANGUMI_API_BASE, BangumiClient.DEFAULT_API_BASE).orEmpty())
-
-    fun getBangumiToken(): String = prefs.getString(KEY_BANGUMI_TOKEN, "").orEmpty().trim()
-
-    fun saveBangumiSettings(enabled: Boolean, apiBase: String, token: String) {
-        prefs.edit()
-            .putBoolean(KEY_BANGUMI_ENABLED, enabled)
-            .putString(KEY_BANGUMI_API_BASE, BangumiClient.normalizeApiBase(apiBase))
-            .putString(KEY_BANGUMI_TOKEN, token.trim())
-            .apply()
-    }
-
-    fun getSavedCookieRaw(): String = prefs.getString(KEY_COOKIE, "").orEmpty()
-
     fun getCurrentCookies(): String {
-        return CookieManager.getInstance().getCookie("https://moeshare.cc").orEmpty()
+        return runCatching {
+            CookieManager.getInstance().getCookie("https://moeshare.cc").orEmpty()
+        }.getOrDefault("")
     }
 
     fun hasLoginCookie(): Boolean {
@@ -117,23 +86,21 @@ class WebSessionManager(private val appContext: Context) {
     }
 
     fun restoreSavedCookiesIfAny() {
-        val saved = getSavedCookieRaw()
+        val saved = prefs.getSavedCookieRaw()
         if (saved.isNotBlank()) {
             applyCookieStringToManager(saved)
+            notifySessionChanged()
         }
     }
 
     fun importCookieString(rawCookie: String, customUserAgent: String? = null) {
-        prefs.edit()
-            .putString(KEY_COOKIE, rawCookie.trim())
-            .putString(KEY_UA, customUserAgent?.trim().orEmpty())
-            .apply()
+        prefs.saveCookieAndUa(rawCookie, customUserAgent)
         applyCookieStringToManager(rawCookie)
         mainHandler.post {
             webView?.settings?.userAgentString = getEffectiveUserAgent()
             webView?.loadUrl(ORIGIN_URL)
         }
-        onSessionChanged?.invoke()
+        notifySessionChanged()
     }
 
     private fun applyCookieStringToManager(rawCookie: String) {
@@ -149,13 +116,39 @@ class WebSessionManager(private val appContext: Context) {
     }
 
     fun clearSession() {
-        prefs.edit().remove(KEY_COOKIE).remove(KEY_UA).apply()
-        CookieManager.getInstance().removeAllCookies(null)
-        CookieManager.getInstance().flush()
-        mainHandler.post {
-            webView?.reload()
+        prefs.clearCookieAndUa()
+        val cm = CookieManager.getInstance()
+        cm.removeAllCookies {
+            cm.flush()
+            mainHandler.post {
+                val deferred = CompletableDeferred<Boolean>()
+                pageReadyDeferred = deferred
+                webView?.loadUrl(ORIGIN_URL)
+                notifySessionChanged()
+            }
         }
-        onSessionChanged?.invoke()
+        _sessionState.value = SessionState(isLoggedIn = false, version = _sessionState.value.version + 1)
+    }
+
+    fun syncSessionAfterWebLogin() {
+        mainHandler.post {
+            val wv = webView
+            val url = wv?.url.orEmpty()
+            wv?.settings?.userAgentString = getEffectiveUserAgent()
+            if (wv != null && (!url.startsWith("https://moeshare.cc") || pageReadyDeferred?.isCompleted != true)) {
+                val deferred = CompletableDeferred<Boolean>()
+                pageReadyDeferred = deferred
+                wv.loadUrl(ORIGIN_URL)
+            }
+            notifySessionChanged()
+        }
+    }
+
+    fun notifySessionChanged() {
+        _sessionState.value = SessionState(
+            isLoggedIn = hasLoginCookie(),
+            version = _sessionState.value.version + 1
+        )
     }
 
     @SuppressLint("SetJavaScriptEnabled")
@@ -213,31 +206,9 @@ class WebSessionManager(private val appContext: Context) {
         return@withLock withTimeoutOrNull(12_000L) { ready?.await() } ?: false
     }
 
-    fun syncSessionAfterWebLogin() {
-        mainHandler.post {
-            val wv = webView
-            val url = wv?.url.orEmpty()
-            wv?.settings?.userAgentString = getEffectiveUserAgent()
-            if (wv == null || !url.startsWith("https://moeshare.cc") || pageReadyDeferred?.isCompleted != true) {
-                val deferred = CompletableDeferred<Boolean>()
-                pageReadyDeferred = deferred
-                wv?.loadUrl(ORIGIN_URL)
-            }
-        }
-    }
+    override suspend fun fetchHtml(url: String): FetchResult = executeFetch(url, "GET", null)
 
-    fun reloadOriginAnchor() {
-        mainHandler.post {
-            val deferred = CompletableDeferred<Boolean>()
-            pageReadyDeferred = deferred
-            webView?.settings?.userAgentString = getEffectiveUserAgent()
-            webView?.loadUrl(ORIGIN_URL)
-        }
-    }
-
-    suspend fun fetchHtml(url: String): FetchResult = executeFetch(url, "GET", null)
-
-    suspend fun postForm(url: String, fields: Map<String, String>): FetchResult =
+    override suspend fun postForm(url: String, fields: Map<String, String>): FetchResult =
         executeFetch(url, "POST", fields)
 
     private suspend fun executeFetch(
@@ -255,7 +226,6 @@ class WebSessionManager(private val appContext: Context) {
                 return wvResult
             }
         }
-        // Fallback to OkHttp using CookieManager cookies if WebView JS fetch failed
         return fetchViaOkHttp(absUrl, method, fields)
     }
 
@@ -284,7 +254,6 @@ class WebSessionManager(private val appContext: Context) {
             else -> "{}"
         }
 
-        // Resolve relative path against window.location.origin to avoid moeshare.cc vs www.moeshare.cc CORS!
         val js = """
             (function() {
                 var id = ${JSONObject.quote(reqId)};
@@ -318,7 +287,7 @@ class WebSessionManager(private val appContext: Context) {
         val result = withTimeoutOrNull(18_000L) { deferred.await() }
         if (result == null) {
             pendingRequests.remove(reqId)
-            return FetchResult("", absUrl, 0, false, "WebView 请求超时")
+            return FetchResult("", absUrl, 0, false, "网络请求超时")
         }
         return result
     }
@@ -329,7 +298,7 @@ class WebSessionManager(private val appContext: Context) {
         fields: Map<String, String>?
     ): FetchResult = withContext(Dispatchers.IO) {
         try {
-            val cookie = getCurrentCookies().ifEmpty { getSavedCookieRaw() }
+            val cookie = getCurrentCookies().ifEmpty { prefs.getSavedCookieRaw() }
             val reqBuilder = Request.Builder()
                 .url(absUrl)
                 .header("User-Agent", getEffectiveUserAgent())

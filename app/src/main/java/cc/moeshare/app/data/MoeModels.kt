@@ -1,5 +1,8 @@
 package cc.moeshare.app.data
 
+import androidx.compose.runtime.Immutable
+
+@Immutable
 data class SiteStats(
     val todayPosts: String = "-",
     val yesterdayPosts: String = "-",
@@ -7,6 +10,7 @@ data class SiteStats(
     val onlineUsers: String = "-"
 )
 
+@Immutable
 data class ForumBoard(
     val fid: String,
     val name: String,
@@ -18,12 +22,14 @@ data class ForumBoard(
     val requiresLogin: Boolean = false
 )
 
+@Immutable
 data class BoardCategory(
     val id: String,
     val title: String,
     val boards: List<ForumBoard>
 )
 
+@Immutable
 data class HomeData(
     val categories: List<BoardCategory>,
     val stats: SiteStats,
@@ -33,12 +39,14 @@ data class HomeData(
     val announcements: List<ThreadItem> = emptyList()
 )
 
+@Immutable
 data class TopicFilter(
     val label: String,
     val url: String,
     val selected: Boolean = false
 )
 
+@Immutable
 data class ThreadItem(
     val tid: String,
     val title: String,
@@ -59,6 +67,7 @@ data class ThreadItem(
     val previewChecked: Boolean = false
 )
 
+@Immutable
 data class ThreadListResult(
     val boardTitle: String,
     val subBoards: List<ForumBoard>,
@@ -71,11 +80,42 @@ data class ThreadListResult(
     val noticeMessage: String? = null
 )
 
+@Immutable
+data class SearchResult(
+    val items: List<ThreadItem>,
+    val currentPage: Int = 1,
+    val totalPages: Int = 1,
+    val noticeMessage: String? = null,
+    val pageUrls: Map<Int, String> = emptyMap()
+)
+
+enum class ResourceType(val displayName: String) {
+    BAIDU("百度网盘"),
+    QUARK("夸克网盘"),
+    PAN115("115网盘"),
+    ALIYUN("阿里云盘"),
+    PIKPAK("PikPak"),
+    MEGA("MEGA"),
+    LANZOU("蓝奏云"),
+    PAN123("123云盘"),
+    UC("UC网盘"),
+    CLOUD189("天翼云盘"),
+    XUNLEI("迅雷云盘"),
+    GOOGLE_DRIVE("Google Drive"),
+    ONEDRIVE("OneDrive"),
+    MAGNET("磁力链接"),
+    ATTACHMENT("论坛附件下载"),
+    OTHER("分享链接")
+}
+
+@Immutable
 data class ResourceLink(
     val label: String,
     val url: String,
     val code: String = "",
-    val isForumAttachment: Boolean = false
+    val isForumAttachment: Boolean = false,
+    val type: ResourceType = ResourceType.OTHER,
+    val extractPassword: String = ""
 )
 
 enum class BuyStatus {
@@ -84,6 +124,7 @@ enum class BuyStatus {
     ERROR
 }
 
+@Immutable
 data class BuyResponse(
     val status: BuyStatus,
     val message: String,
@@ -91,6 +132,16 @@ data class BuyResponse(
     val formFields: Map<String, String> = emptyMap()
 )
 
+@Immutable
+sealed class PostContentSegment {
+    @Immutable
+    data class HtmlText(val html: String) : PostContentSegment()
+
+    @Immutable
+    data class Quote(val text: String, val isPaywallHint: Boolean = false) : PostContentSegment()
+}
+
+@Immutable
 data class PostFloor(
     val pid: String,
     val author: String,
@@ -105,9 +156,11 @@ data class PostFloor(
     val resourceLinks: List<ResourceLink>,
     val hasPayWall: Boolean = false,
     val payHint: String = "",
-    val buyActionUrl: String? = null
+    val buyActionUrl: String? = null,
+    val segments: List<PostContentSegment> = emptyList()
 )
 
+@Immutable
 data class ThreadDetailResult(
     val tid: String,
     val fid: String,
@@ -120,6 +173,7 @@ data class ThreadDetailResult(
     val noticeMessage: String? = null
 )
 
+@Immutable
 data class UserProfile(
     val isLoggedIn: Boolean,
     val username: String = "未登录访客",
@@ -134,4 +188,25 @@ data class UserProfile(
     val postCount: String = "-",
     val onlineHours: String = "-",
     val checkInDays: String = "-"
+)
+
+enum class ThemeMode {
+    SYSTEM,
+    LIGHT,
+    DARK
+}
+
+enum class ThreadViewMode {
+    LIST,
+    WATERFALL
+}
+
+@Immutable
+data class SavedThreadEntry(
+    val tid: String,
+    val title: String,
+    val boardName: String = "",
+    val author: String = "",
+    val coverUrl: String = "",
+    val savedAtMillis: Long = 0L
 )

@@ -1,1 +1,3 @@
--keep class cc.moeshare.app.** { *; }
+-keepclassmembers class * {
+    @android.webkit.JavascriptInterface <methods>;
+}

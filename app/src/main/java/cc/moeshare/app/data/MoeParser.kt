@@ -3,6 +3,7 @@ package cc.moeshare.app.data
 import org.jsoup.Jsoup
 import org.jsoup.nodes.Document
 import org.jsoup.nodes.Element
+import org.jsoup.nodes.TextNode
 import org.jsoup.parser.Parser
 
 object MoeParser {
@@ -18,9 +19,19 @@ object MoeParser {
     private val BUY_URL_REGEX = Regex("""(?:pw_ajax|job)\.php\?[^'"\s)]*action=buy[^'"\s)]*""")
     private val PRICE_HINT_REGEX = Regex("""(?:售价|需要)[：:\s]*([0-9]+\s*[a-zA-Z\u4e00-\u9fa5]+)""")
     private val CDATA_REGEX = Regex("""<!\[CDATA\[(.*?)]]>""", RegexOption.DOT_MATCHES_ALL)
-    private val PAN_URL_REGEX = Regex("""https?://(?:pan\.baidu\.com|pan\.quark\.cn|mega\.nz|115\.com|115cdn\.com|mypikpak\.com|www\.aliyundrive\.com|www\.alipan\.com|drive\.uc\.cn|cloud\.189\.cn)[^\s"'<>]+""")
+    private val PAN_URL_REGEX = Regex(
+        """https?://(?:pan\.baidu\.com|pan\.quark\.cn|mega\.nz|115\.com|115cdn\.com|mypikpak\.com|www\.aliyundrive\.com|www\.alipan\.com|aliyundrive\.com|alipan\.com|drive\.uc\.cn|cloud\.189\.cn|www\.123pan\.com|123pan\.com|www\.123684\.com|123684\.com|www\.123865\.com|123865\.com|pan\.xunlei\.com|[a-z0-9-]*\.?lanzou[a-z]*\.com|terabox\.com|www\.terabox\.com|1024tera\.com|drive\.google\.com|1drv\.ms|onedrive\.live\.com|gofile\.io|pixeldrain\.com|www\.mediafire\.com)[^\s"'<>]+""",
+        RegexOption.IGNORE_CASE
+    )
     private val MAGNET_REGEX = Regex("""magnet:\?xt=urn:btih:[a-zA-Z0-9]+[^\s"'<>]*""")
-    private val CODE_REGEX = Regex("""(?:提取码|密码|访问码|pwd)[：:\s]*([a-zA-Z0-9]{3,8})""", RegexOption.IGNORE_CASE)
+    private val CODE_REGEX = Regex(
+        """(?:提取码|访问码|(?<!解压)密码|pwd)[：:\s]*([a-zA-Z0-9]{3,8})""",
+        RegexOption.IGNORE_CASE
+    )
+    private val DECOMPRESS_REGEX = Regex(
+        """(?:解压密码|解压码)[：:\s]*([^\s"'<>，,。；;]{2,28})""",
+        RegexOption.IGNORE_CASE
+    )
 
     fun resolveUrl(href: String): String {
         val trimmed = href.trim()
@@ -41,6 +52,10 @@ object MoeParser {
         }
     }
 
+    fun extractTid(url: String): String? = TID_REGEX.find(url)?.groupValues?.getOrNull(1)
+
+    fun extractFid(url: String): String? = FID_REGEX.find(url)?.groupValues?.getOrNull(1)
+
     fun isCloudflareChallenge(html: String): Boolean {
         return html.contains("Just a moment...", ignoreCase = true) ||
             html.contains("_cf_chl_opt") ||
@@ -52,6 +67,13 @@ object MoeParser {
         val uid = WINDUID_REGEX.find(html)?.groupValues?.getOrNull(1)?.trim().orEmpty()
         val uname = WINDID_REGEX.find(html)?.groupValues?.getOrNull(1)?.trim().orEmpty()
         return uid to uname
+    }
+
+    fun extractVerifyHash(html: String): String {
+        VERIFY_REGEX.find(html)?.groupValues?.getOrNull(1)?.takeIf { it.isNotEmpty() }?.let { return it }
+        val doc = Jsoup.parse(html, BASE_URL)
+        return doc.selectFirst("input[name=verify]")?.attr("value")?.takeIf { it.isNotEmpty() }
+            ?: Regex("""[?&]verify=([a-zA-Z0-9]+)""").find(html)?.groupValues?.getOrNull(1).orEmpty()
     }
 
     fun parseHome(html: String): HomeData {
@@ -67,9 +89,9 @@ object MoeParser {
             val txt = li.text()
             val num = li.selectFirst("em")?.text()?.trim().orEmpty()
             when {
-                txt.startsWith("今日") -> today = num
-                txt.startsWith("昨日") -> yesterday = num
-                txt.startsWith("主题") -> topics = num
+                txt.startsWith("今日") -> today = num.ifEmpty { "-" }
+                txt.startsWith("昨日") -> yesterday = num.ifEmpty { "-" }
+                txt.startsWith("主题") -> topics = num.ifEmpty { "-" }
             }
         }
         val onlineHeader = doc.select("div.h:contains(在线用户)").text()
@@ -85,7 +107,7 @@ object MoeParser {
                 url = resolveUrl(href),
                 isAnnouncement = true
             )
-        }
+        }.filter { it.title.isNotEmpty() }
 
         val categories = mutableListOf<BoardCategory>()
         val cateDivs = doc.select("div[id^=\"t_\"]")
@@ -119,11 +141,7 @@ object MoeParser {
                 BoardCategory(
                     id = "8",
                     title = "事务版块",
-                    boards = listOf(
-                        ForumBoard("9", "坛娘相谈室", "各种公告发布 / 疑难求助 / 投诉抹布"),
-                        ForumBoard("16", "自由交流区", "ACG 讨论、水区与后花园", requiresLogin = !isLoggedIn),
-                        ForumBoard("7", "万事屋", "求漫、悬赏与互助区", requiresLogin = !isLoggedIn)
-                    )
+                    boards = defaultGeneralBoards(!isLoggedIn)
                 )
             )
         }
@@ -137,6 +155,37 @@ object MoeParser {
             announcements = announcements
         )
     }
+
+    fun defaultCategories(requiresLogin: Boolean): List<BoardCategory> = listOf(
+        BoardCategory(
+            id = "8",
+            title = if (requiresLogin) "事务版块（公开）" else "事务版块",
+            boards = defaultGeneralBoards(requiresLogin)
+        ),
+        BoardCategory(
+            id = "1",
+            title = "漫画版块" + if (requiresLogin) " (需登录浏览)" else "",
+            boards = defaultMangaBoards(requiresLogin)
+        )
+    )
+
+    private fun defaultGeneralBoards(requiresLogin: Boolean): List<ForumBoard> = listOf(
+        ForumBoard("9", "坛娘相谈室", "各种公告发布 / 疑难求助 / 投诉抹布"),
+        ForumBoard("16", "自由交流区", "ACG 讨论、水区与后花园", requiresLogin = requiresLogin),
+        ForumBoard("7", "万事屋", "求漫、悬赏与互助区", requiresLogin = requiresLogin)
+    )
+
+    private fun defaultMangaBoards(requiresLogin: Boolean): List<ForumBoard> = listOf(
+        ForumBoard("34", "自制漫画分享区", "中文漫画原创区 · 自扫自制漫画", requiresLogin = requiresLogin),
+        ForumBoard("35", "原创自由分享区", "中文漫画原创区 · 自由分享", requiresLogin = requiresLogin),
+        ForumBoard("4", "实体首发补档区", "中文实体分流区 · 首发与补档", requiresLogin = requiresLogin),
+        ForumBoard("42", "实体二次分流区", "中文实体分流区 · 二次分流", requiresLogin = requiresLogin),
+        ForumBoard("22", "繁体中文电子版", "中文电子发布区 · 繁中电子漫画", requiresLogin = requiresLogin),
+        ForumBoard("33", "简体中文电子版", "中文电子发布区 · 简中电子漫画", requiresLogin = requiresLogin),
+        ForumBoard("46", "原版漫画分享区", "外文综合分享区 · 日/英等原版漫画", requiresLogin = requiresLogin),
+        ForumBoard("5", "汉化连载发布区", "汉化连载发布 / 单话汉化合集", requiresLogin = requiresLogin),
+        ForumBoard("6", "漫画研讨区", "研讨活动专区 / 漫画职人交流", requiresLogin = requiresLogin)
+    )
 
     private fun parseBoardRows(rows: List<Element>): List<ForumBoard> {
         val list = mutableListOf<ForumBoard>()
@@ -168,18 +217,6 @@ object MoeParser {
         }
         return list
     }
-
-    private fun defaultMangaBoards(requiresLogin: Boolean): List<ForumBoard> = listOf(
-        ForumBoard("34", "自制漫画分享区", "中文漫画原创区 · 自扫自制漫画", requiresLogin = requiresLogin),
-        ForumBoard("35", "原创自由分享区", "中文漫画原创区 · 自由分享", requiresLogin = requiresLogin),
-        ForumBoard("4", "实体首发补档区", "中文实体分流区 · 首发与补档", requiresLogin = requiresLogin),
-        ForumBoard("42", "实体二次分流区", "中文实体分流区 · 二次分流", requiresLogin = requiresLogin),
-        ForumBoard("22", "繁体中文电子版", "中文电子发布区 · 繁中电子漫画", requiresLogin = requiresLogin),
-        ForumBoard("33", "简体中文电子版", "中文电子发布区 · 简中电子漫画", requiresLogin = requiresLogin),
-        ForumBoard("46", "原版漫画分享区", "外文综合分享区 · 日/英等原版漫画", requiresLogin = requiresLogin),
-        ForumBoard("5", "汉化连载发布区", "汉化连载发布 / 单话汉化合集(14)", requiresLogin = requiresLogin),
-        ForumBoard("6", "漫画研讨区", "研讨活动专区(45) / 漫画职人交流(11)", requiresLogin = requiresLogin)
-    )
 
     fun parseThreadList(html: String): ThreadListResult {
         val doc = Jsoup.parse(html, BASE_URL)
@@ -262,37 +299,75 @@ object MoeParser {
     }
 
     fun parseSearchResults(html: String): Pair<List<ThreadItem>, String?> {
+        val result = parseSearchResultsPage(html)
+        return result.items to result.noticeMessage
+    }
+
+    fun parseSearchResultsPage(html: String): SearchResult {
         val doc = Jsoup.parse(html, BASE_URL)
         val notice = detectNoticeMessage(doc)
         val rows = doc.select("#ajaxtable tr.tr3, table tr.tr3")
         val items = mutableListOf<ThreadItem>()
         for (tr in rows) {
-            val link = tr.selectFirst("a.subject_t, th a[href*=\"read\"], td.subject a[href*=\"read\"], td a[href*=\"tid\"]")
+            val link = tr.selectFirst("a.subject_t")
+                ?: tr.selectFirst(
+                    "th a[href*=\"read-htm-tid\"], th a[href*=\"read.php\"], td.subject a[href*=\"read-htm-tid\"], td.subject a[href*=\"read.php\"], td a[href*=\"tid=\"]"
+                )
                 ?: continue
             val href = link.attr("href")
             val tid = TID_REGEX.find(href)?.groupValues?.getOrNull(1) ?: continue
-            val title = link.text().trim()
+            var title = link.text().trim()
             if (title.isEmpty()) continue
+            val catTag = tr.selectFirst("a[href*=\"-type-\"]")?.text()?.trim().orEmpty()
+            if (catTag.isNotEmpty() && title.startsWith(catTag)) {
+                title = title.removePrefix(catTag).trim()
+            }
             val boardName = tr.selectFirst("a[href*=\"thread-htm-fid\"], a[href*=\"fid=\"]")?.text()?.trim().orEmpty()
             val author = tr.selectFirst("td.author a, a[href*=\"u.php\"], a[href*=\"u/\"]")?.text()?.trim().orEmpty()
             val numTxt = tr.selectFirst("td.num")?.text()?.trim().orEmpty()
             val replies = numTxt.substringBefore("/").trim().ifEmpty { "0" }
             val views = numTxt.substringAfter("/", "").trim().ifEmpty { "0" }
-            val lastTime = tr.select("td.author p, td.f9, td:last-child").lastOrNull()?.text()?.trim().orEmpty()
+            val lastTime = tr.select("td.author p, td.f9, td:last-child").lastOrNull()?.text()
+                ?.replace("»", "")?.trim().orEmpty()
+            val subjectHtml = tr.selectFirst("td.subject")?.html().orEmpty()
             items.add(
                 ThreadItem(
                     tid = tid,
                     title = title,
                     url = resolveUrl(href),
+                    categoryTag = catTag,
                     author = author,
                     replies = replies,
                     views = views,
                     lastTime = lastTime,
-                    boardName = boardName
+                    boardName = boardName,
+                    isDigest = subjectHtml.contains("digest"),
+                    hasImage = subjectHtml.contains("file/img.gif")
                 )
             )
         }
-        return items to (if (items.isEmpty()) notice else null)
+        val (curPage, totalPages) = parsePagination(doc)
+        val pageUrls = parsePageUrls(doc)
+        return SearchResult(
+            items = items,
+            currentPage = curPage,
+            totalPages = totalPages,
+            noticeMessage = if (items.isEmpty()) notice else null,
+            pageUrls = pageUrls
+        )
+    }
+
+    private fun parsePageUrls(doc: Document): Map<Int, String> {
+        val pagesDiv = doc.selectFirst("div.pages") ?: return emptyMap()
+        val map = mutableMapOf<Int, String>()
+        for (a in pagesDiv.select("a[href]")) {
+            val pageNum = a.text().trim().toIntOrNull() ?: continue
+            val href = a.attr("href")
+            if (href.isNotEmpty() && !href.startsWith("javascript:")) {
+                map[pageNum] = resolveUrl(href)
+            }
+        }
+        return map
     }
 
     private fun parseThreadsFromRows(rows: List<Element>): List<ThreadItem> {
@@ -367,8 +442,7 @@ object MoeParser {
     }
 
     fun unescapeHtmlUrl(raw: String): String {
-        val unescaped = Parser.unescapeEntities(raw, false).trim()
-        return unescaped
+        return Parser.unescapeEntities(raw, false).trim()
     }
 
     fun buildBuyUrl(baseAction: String, verifyHash: String, nowTime: Long = System.currentTimeMillis()): String {
@@ -456,6 +530,7 @@ object MoeParser {
                     img.attr("src", abs)
                     if (!isForumUiIcon(src)) {
                         images.add(abs)
+                        img.remove() // Display content images in the rich gallery strip instead of broken TextView inline spans
                     }
                 }
             }
@@ -468,7 +543,7 @@ object MoeParser {
 
             // Detect phpwind paywall / [sell] block
             val payEl = contentCopy.selectFirst("a[href*=\"action=buy\"], [onclick*=\"action=buy\"], [onclick*=\"buy\"]")
-            val payQuote = contentCopy.select(".blockquote, .quote, .tips").firstOrNull {
+            val payQuote = contentCopy.select("blockquote, .blockquote, .quote, .tips").firstOrNull {
                 val t = it.text()
                 t.contains("售价") || t.contains("购买") || t.contains("隐藏的内容")
             }
@@ -488,10 +563,10 @@ object MoeParser {
                 else -> null
             }
 
-            // Also scan adjacent attachment blocks inside the floor if any
             val attachLinks = floorEl.select("a[href*=\"job.php?action=download\"], a.down[href]")
             val resourceLinks = extractResourceLinks(contentCopy, attachLinks)
             val plainText = contentCopy.text().trim()
+            val segments = buildContentSegments(contentCopy, payQuote)
 
             PostFloor(
                 pid = pid,
@@ -507,7 +582,8 @@ object MoeParser {
                 resourceLinks = resourceLinks,
                 hasPayWall = hasPayWall,
                 payHint = payHint,
-                buyActionUrl = buyActionUrl
+                buyActionUrl = buyActionUrl,
+                segments = segments
             )
         }
 
@@ -521,6 +597,54 @@ object MoeParser {
             posts = posts,
             isLoggedIn = isLoggedIn
         )
+    }
+
+    private fun buildContentSegments(contentCopy: Element, payQuote: Element?): List<PostContentSegment> {
+        val segments = mutableListOf<PostContentSegment>()
+        val htmlBuf = StringBuilder()
+
+        fun flushHtml() {
+            val h = htmlBuf.toString().trim()
+            if (h.isNotEmpty() && Jsoup.parseBodyFragment(h).text().isNotBlank()) {
+                segments.add(PostContentSegment.HtmlText(h))
+            }
+            htmlBuf.clear()
+        }
+
+        for (node in contentCopy.childNodes()) {
+            when (node) {
+                is TextNode -> {
+                    val t = node.text()
+                    if (t.isNotBlank()) {
+                        htmlBuf.append(org.jsoup.nodes.Entities.escape(t))
+                    }
+                }
+                is Element -> {
+                    val isQuoteEl = node.tagName().equals("blockquote", ignoreCase = true) ||
+                        node.hasClass("blockquote") ||
+                        node.hasClass("quote") ||
+                        node.tagName().equals("fieldset", ignoreCase = true)
+
+                    if (isQuoteEl) {
+                        val isPayQuote = (payQuote != null && node.text() == payQuote.text()) ||
+                            (node.text().contains("隐藏") && node.text().contains("购买"))
+                        if (isPayQuote) {
+                            // Paywall gets dedicated interactive card below, omit noisy inline button HTML
+                            continue
+                        }
+                        flushHtml()
+                        val quoteText = node.text().trim()
+                        if (quoteText.isNotEmpty()) {
+                            segments.add(PostContentSegment.Quote(quoteText, isPaywallHint = false))
+                        }
+                    } else {
+                        htmlBuf.append(node.outerHtml())
+                    }
+                }
+            }
+        }
+        flushHtml()
+        return segments
     }
 
     fun parseBuyResponse(raw: String, fallbackAction: String): BuyResponse {
@@ -552,7 +676,7 @@ object MoeParser {
         val isSuccess = text.contains("购买成功") ||
             text.contains("已经购买") ||
             text.contains("操作完成") ||
-            text.contains("ok", ignoreCase = true) && !text.contains("错误")
+            (text.contains("ok", ignoreCase = true) && !text.contains("错误"))
         return if (isSuccess) {
             BuyResponse(BuyStatus.SUCCESS, text.ifEmpty { "购买成功" })
         } else {
@@ -562,35 +686,86 @@ object MoeParser {
 
     private fun extractResourceLinks(contentEl: Element, extraAttachLinks: List<Element>): List<ResourceLink> {
         val text = contentEl.text()
-        val urls = linkedSetOf<String>()
+        val urls = linkedMapOf<String, String>() // url -> anchor text hint
+
         contentEl.select("a[href]").forEach { a ->
             val h = a.attr("href")
             if (PAN_URL_REGEX.containsMatchIn(h) || MAGNET_REGEX.containsMatchIn(h) || h.contains("job.php?action=download")) {
-                urls.add(h)
+                urls.putIfAbsent(h, a.text().trim())
             }
         }
         extraAttachLinks.forEach { a ->
             val h = a.attr("href")
-            if (h.isNotEmpty()) urls.add(resolveUrl(h))
+            if (h.isNotEmpty()) urls.putIfAbsent(resolveUrl(h), a.text().trim())
         }
-        PAN_URL_REGEX.findAll(text).forEach { urls.add(it.value) }
-        MAGNET_REGEX.findAll(text).forEach { urls.add(it.value) }
+        PAN_URL_REGEX.findAll(text).forEach { urls.putIfAbsent(it.value, it.value) }
+        MAGNET_REGEX.findAll(text).forEach { urls.putIfAbsent(it.value, it.value) }
 
-        val code = CODE_REGEX.find(text)?.groupValues?.getOrNull(1).orEmpty()
-        return urls.map { u ->
+        val globalCode = CODE_REGEX.find(text)?.groupValues?.getOrNull(1).orEmpty()
+        val globalDecompress = DECOMPRESS_REGEX.find(text)?.groupValues?.getOrNull(1).orEmpty()
+        val cloudLinkCount = urls.keys.count { !it.contains("job.php?action=download") }
+
+        return urls.entries.map { (u, hintText) ->
             val isAttach = u.contains("job.php?action=download")
-            val label = when {
-                isAttach -> "论坛附件下载"
-                u.contains("baidu") -> "百度网盘"
-                u.contains("quark") -> "夸克网盘"
-                u.contains("115") -> "115网盘"
-                u.contains("pikpak", true) -> "PikPak"
-                u.contains("mega.nz") -> "MEGA"
-                u.contains("ali", true) -> "阿里云盘"
-                u.startsWith("magnet:") -> "磁力链接"
-                else -> "分享链接"
+            val type = classifyResourceType(u, isAttach)
+
+            val localWindow = if (!isAttach) {
+                val anchorIdx = text.indexOf(u).takeIf { it >= 0 }
+                    ?: hintText.takeIf { it.length >= 4 }?.let { text.indexOf(it) }
+                    ?: -1
+                if (anchorIdx >= 0) {
+                    val start = anchorIdx
+                    val end = minOf(text.length, anchorIdx + maxOf(u.length, hintText.length) + 88)
+                    text.substring(start, end)
+                } else ""
+            } else ""
+
+            val localCode = if (localWindow.isNotEmpty()) {
+                CODE_REGEX.find(localWindow)?.groupValues?.getOrNull(1).orEmpty()
+            } else ""
+
+            val resolvedCode = when {
+                isAttach -> ""
+                localCode.isNotEmpty() -> localCode
+                cloudLinkCount == 1 -> globalCode
+                else -> ""
             }
-            ResourceLink(label = label, url = u, code = code, isForumAttachment = isAttach)
+
+            val localDecompress = if (localWindow.isNotEmpty()) {
+                DECOMPRESS_REGEX.find(localWindow)?.groupValues?.getOrNull(1).orEmpty()
+            } else ""
+            val resolvedDecompress = if (isAttach) "" else localDecompress.ifEmpty { globalDecompress }
+
+            ResourceLink(
+                label = type.displayName,
+                url = u,
+                code = resolvedCode,
+                isForumAttachment = isAttach,
+                type = type,
+                extractPassword = resolvedDecompress
+            )
+        }
+    }
+
+    private fun classifyResourceType(url: String, isAttach: Boolean): ResourceType {
+        if (isAttach) return ResourceType.ATTACHMENT
+        val lower = url.lowercase()
+        return when {
+            lower.contains("pan.baidu.com") -> ResourceType.BAIDU
+            lower.contains("quark.cn") -> ResourceType.QUARK
+            lower.contains("115.com") || lower.contains("115cdn.com") -> ResourceType.PAN115
+            lower.contains("pikpak") -> ResourceType.PIKPAK
+            lower.contains("mega.nz") -> ResourceType.MEGA
+            lower.contains("alipan") || lower.contains("aliyundrive") -> ResourceType.ALIYUN
+            lower.contains("lanzou") -> ResourceType.LANZOU
+            lower.contains("123pan") || lower.contains("123684") || lower.contains("123865") -> ResourceType.PAN123
+            lower.contains("drive.uc.cn") -> ResourceType.UC
+            lower.contains("cloud.189.cn") -> ResourceType.CLOUD189
+            lower.contains("xunlei.com") -> ResourceType.XUNLEI
+            lower.contains("drive.google.com") -> ResourceType.GOOGLE_DRIVE
+            lower.contains("1drv.ms") || lower.contains("onedrive") -> ResourceType.ONEDRIVE
+            lower.startsWith("magnet:") -> ResourceType.MAGNET
+            else -> ResourceType.OTHER
         }
     }
 
@@ -615,7 +790,7 @@ object MoeParser {
             val m = Regex("""$label[：:\s]*([0-9.]+(?:\s*小时)?)""").find(text)
             return m?.groupValues?.getOrNull(1)?.trim() ?: "-"
         }
-        val avatar = doc.selectFirst("img[src*=\"attachment/upload/\"], .user_face img")?.attr("src")
+        val avatar = doc.selectFirst("img[src*=\"attachment/upload/\"], .user_face img, .face_img img, img.pic")?.attr("src")
             ?.let { resolveUrl(it) }.orEmpty()
         val group = doc.selectFirst(".u_info li:contains(用户组), .user_group")?.text()
             ?.substringAfter(":")?.substringAfter("：")?.trim().orEmpty()

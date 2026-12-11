@@ -2,7 +2,9 @@ package cc.moeshare.app
 
 import android.app.Application
 import android.webkit.CookieManager
-import androidx.appcompat.app.AppCompatDelegate
+import cc.moeshare.app.data.AppPreferences
+import cc.moeshare.app.data.MoeCache
+import cc.moeshare.app.data.MoeRepository
 import cc.moeshare.app.net.WebSessionManager
 import coil.ImageLoader
 import coil.ImageLoaderFactory
@@ -11,21 +13,31 @@ import okhttp3.CookieJar
 import okhttp3.HttpUrl
 import okhttp3.OkHttpClient
 
+class AppContainer(application: Application) {
+    val prefs: AppPreferences = AppPreferences(application)
+    val cache: MoeCache = MoeCache()
+    val session: WebSessionManager = WebSessionManager(application, prefs).apply {
+        restoreSavedCookiesIfAny()
+    }
+    val repository: MoeRepository = MoeRepository(
+        network = session,
+        prefs = prefs,
+        cache = cache
+    )
+}
+
 class MoeApp : Application(), ImageLoaderFactory {
 
-    lateinit var session: WebSessionManager
+    lateinit var container: AppContainer
         private set
+
+    val session: WebSessionManager
+        get() = container.session
 
     override fun onCreate() {
         super.onCreate()
         instance = this
-        session = WebSessionManager(this)
-        session.restoreSavedCookiesIfAny()
-
-        AppCompatDelegate.setDefaultNightMode(
-            if (session.isDarkMode()) AppCompatDelegate.MODE_NIGHT_YES
-            else AppCompatDelegate.MODE_NIGHT_NO
-        )
+        container = AppContainer(this)
     }
 
     override fun newImageLoader(): ImageLoader {
@@ -58,7 +70,7 @@ class MoeApp : Application(), ImageLoaderFactory {
             .addInterceptor { chain ->
                 val reqUrl = chain.request().url
                 val builder = chain.request().newBuilder()
-                    .header("User-Agent", session.getEffectiveUserAgent())
+                    .header("User-Agent", container.session.getEffectiveUserAgent())
                 if (reqUrl.host.endsWith("moeshare.cc")) {
                     builder.header("Referer", "https://moeshare.cc/")
                 }

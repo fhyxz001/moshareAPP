@@ -30,6 +30,7 @@ class MoeParserTest {
         val home = MoeParser.parseHome(html)
         assertEquals("159", home.stats.todayPosts)
         assertEquals("1285", home.stats.yesterdayPosts)
+        assertEquals("299328", home.stats.totalTopics)
         assertEquals(false, home.isLoggedIn)
         assertTrue(home.categories.any { it.id == "1" && it.boards.isNotEmpty() })
         assertTrue(home.categories.any { it.id == "8" && it.boards.first().fid == "9" })
@@ -135,6 +136,46 @@ class MoeParserTest {
     }
 
     @Test
+    fun parseThreadDetail_matchesPerLinkCodesAndDecompressPassword() {
+        val html = """
+            <html><body>
+            <div class="read_t" id="readfloor_tpc">
+              <div class="readName b"><a href="u/42">Uploader</a></div>
+              <div class="tpc_content">
+                <blockquote class="quote">引用一段别人说的话</blockquote>
+                度盘：https://pan.baidu.com/s/1baiduLink 提取码: b111<br/>
+                夸克：https://pan.quark.cn/s/2quarkLink 提取码: q222<br/>
+                123云盘：https://www.123pan.com/s/3oneTwoThree<br/>
+                解压密码：moeshare2026
+              </div>
+            </div>
+            </body></html>
+        """.trimIndent()
+
+        val detail = MoeParser.parseThreadDetail(html, "888")
+        val post = detail.posts.first()
+
+        assertTrue(post.segments.any { it is PostContentSegment.Quote && it.text == "引用一段别人说的话" })
+        assertEquals(3, post.resourceLinks.size)
+
+        val baidu = post.resourceLinks[0]
+        val quark = post.resourceLinks[1]
+        val pan123 = post.resourceLinks[2]
+
+        assertEquals(ResourceType.BAIDU, baidu.type)
+        assertEquals("b111", baidu.code)
+        assertEquals("moeshare2026", baidu.extractPassword)
+
+        assertEquals(ResourceType.QUARK, quark.type)
+        assertEquals("q222", quark.code)
+        assertEquals("moeshare2026", quark.extractPassword)
+
+        assertEquals(ResourceType.PAN123, pan123.type)
+        assertEquals("", pan123.code)
+        assertEquals("moeshare2026", pan123.extractPassword)
+    }
+
+    @Test
     fun parseBuyResponse_handlesConfirmFormAndSuccessXml() {
         val confirmXml = """
             <?xml version="1.0" encoding="utf-8"?><ajax><![CDATA[
@@ -179,5 +220,30 @@ class MoeParserTest {
             "https://moeshare.cc/pw_ajax.php?action=buy&tid=555&pid=tpc&verify=v999&nowtime=123456789",
             built
         )
+    }
+
+    @Test
+    fun parseSearchResultsPage_extractsPaginationAndPageUrls() {
+        val html = """
+            <html><body>
+            <div id="ajaxtable">
+              <table>
+                <tr class="tr3">
+                  <td class="subject"><a href="thread-htm-fid-22.html">[繁中]</a><a href="read-htm-tid-901.html" class="subject_t">迷宫饭 全14卷</a></td>
+                  <td class="author"><a href="u/7">ScanUser</a><p>2026-12-01</p></td>
+                  <td class="num">12/540</td>
+                </tr>
+              </table>
+            </div>
+            <div class="pages"><b>1</b><a href="searcher.php?sid=777&page=2">2</a><div class="fl">共5页</div></div>
+            </body></html>
+        """.trimIndent()
+
+        val result = MoeParser.parseSearchResultsPage(html)
+        assertEquals(1, result.items.size)
+        assertEquals("901", result.items[0].tid)
+        assertEquals(1, result.currentPage)
+        assertEquals(5, result.totalPages)
+        assertEquals("https://moeshare.cc/searcher.php?sid=777&page=2", result.pageUrls[2])
     }
 }

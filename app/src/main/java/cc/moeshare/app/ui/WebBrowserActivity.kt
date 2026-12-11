@@ -5,20 +5,57 @@ import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
 import android.os.Bundle
-import android.view.View
+import android.view.ViewGroup
 import android.webkit.CookieManager
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceRequest
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import android.widget.Toast
+import androidx.activity.ComponentActivity
 import androidx.activity.OnBackPressedCallback
-import androidx.appcompat.app.AppCompatActivity
+import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.viewinterop.AndroidView
 import cc.moeshare.app.MoeApp
-import cc.moeshare.app.data.ThreadPreviewCache
-import cc.moeshare.app.databinding.ActivityWebBrowserBinding
+import cc.moeshare.app.ui.theme.MoeShareTheme
+import cc.moeshare.app.ui.theme.MoeTheme
 
-class WebBrowserActivity : AppCompatActivity() {
+class WebBrowserActivity : ComponentActivity() {
 
     companion object {
         const val EXTRA_URL = "extra_url"
@@ -33,86 +70,194 @@ class WebBrowserActivity : AppCompatActivity() {
         }
     }
 
-    private lateinit var b: ActivityWebBrowserBinding
+    private var webViewRef: WebView? = null
+    private var pageTitle by mutableStateOf("萌享网页")
+    private var currentUrl by mutableStateOf("")
+    private var loadProgress by mutableIntStateOf(0)
 
     @SuppressLint("SetJavaScriptEnabled")
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        b = ActivityWebBrowserBinding.inflate(layoutInflater)
-        setContentView(b.root)
-        ResponsiveUtils.setupEdgeToEdge(this, b.topHeader, b.webView)
+        enableEdgeToEdge()
 
         val startUrl = intent.getStringExtra(EXTRA_URL) ?: "https://moeshare.cc/"
-        val initTitle = intent.getStringExtra(EXTRA_TITLE) ?: "萌享网页"
-        b.tvWebTitle.text = initTitle
+        pageTitle = intent.getStringExtra(EXTRA_TITLE) ?: "萌享网页"
+        currentUrl = startUrl
 
-        val cm = CookieManager.getInstance()
-        cm.setAcceptCookie(true)
-        cm.setAcceptThirdPartyCookies(b.webView, true)
-
-        b.webView.settings.apply {
-            javaScriptEnabled = true
-            domStorageEnabled = true
-            useWideViewPort = true
-            loadWithOverviewMode = true
-            builtInZoomControls = true
-            displayZoomControls = false
-            userAgentString = MoeApp.instance.session.getEffectiveUserAgent()
-        }
-
-        b.webView.webChromeClient = object : WebChromeClient() {
-            override fun onProgressChanged(view: WebView?, newProgress: Int) {
-                b.progressBar.progress = newProgress
-                b.progressBar.visibility = if (newProgress >= 100) View.GONE else View.VISIBLE
-            }
-
-            override fun onReceivedTitle(view: WebView?, title: String?) {
-                if (!title.isNullOrBlank()) b.tvWebTitle.text = title
-            }
-        }
-
-        b.webView.webViewClient = object : WebViewClient() {
-            override fun shouldOverrideUrlLoading(view: WebView?, request: WebResourceRequest?): Boolean {
-                return false
-            }
-
-            override fun onPageStarted(view: WebView?, url: String?, favicon: Bitmap?) {
-                b.progressBar.visibility = View.VISIBLE
-            }
-
-            override fun onPageFinished(view: WebView?, url: String?) {
-                CookieManager.getInstance().flush()
-                val ck = CookieManager.getInstance().getCookie("https://moeshare.cc").orEmpty()
-                if (url?.contains("login.php") == false && ck.contains("8017a_winduser=")) {
-                    MoeApp.instance.session.onSessionChanged?.invoke()
-                }
-            }
-        }
-
-        b.btnClose.setOnClickListener { syncAndFinish() }
-        b.btnDoneSync.setOnClickListener {
-            Toast.makeText(this, "已同步 Cookie 与会话状态", Toast.LENGTH_SHORT).show()
-            syncAndFinish()
-        }
+        val container = (application as MoeApp).container
 
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
             override fun handleOnBackPressed() {
-                if (b.webView.canGoBack()) {
-                    b.webView.goBack()
+                val wv = webViewRef
+                if (wv != null && wv.canGoBack()) {
+                    wv.goBack()
                 } else {
                     syncAndFinish()
                 }
             }
         })
 
-        b.webView.loadUrl(startUrl)
+        setContent {
+            val appSettings by container.prefs.settings.collectAsState()
+            MoeShareTheme(themeMode = appSettings.themeMode) {
+                val c = MoeTheme.colors
+                Column(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(c.bg)
+                        .navigationBarsPadding()
+                ) {
+                    Surface(color = c.header) {
+                        Column {
+                            Row(
+                                modifier = Modifier
+                                    .statusBarsPadding()
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 6.dp, vertical = 8.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                IconButton(onClick = { syncAndFinish() }) {
+                                    Icon(
+                                        imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
+                                        contentDescription = "关闭",
+                                        tint = c.textPrimary
+                                    )
+                                }
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = pageTitle,
+                                        color = c.textPrimary,
+                                        style = MaterialTheme.typography.titleSmall,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                    if (currentUrl.isNotEmpty()) {
+                                        Text(
+                                            text = currentUrl,
+                                            color = c.textMuted,
+                                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Normal),
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    }
+                                }
+                                Spacer(modifier = Modifier.width(8.dp))
+                                Button(
+                                    onClick = {
+                                        Toast.makeText(
+                                            this@WebBrowserActivity,
+                                            "已同步 Cookie 与会话状态",
+                                            Toast.LENGTH_SHORT
+                                        ).show()
+                                        syncAndFinish()
+                                    },
+                                    colors = ButtonDefaults.buttonColors(
+                                        containerColor = c.orange,
+                                        contentColor = Color.White
+                                    ),
+                                    shape = RoundedCornerShape(10.dp),
+                                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
+                                ) {
+                                    Text("完成并同步", style = MaterialTheme.typography.labelMedium)
+                                }
+                            }
+                            if (loadProgress in 1..99) {
+                                LinearProgressIndicator(
+                                    progress = { loadProgress / 100f },
+                                    color = c.orange,
+                                    trackColor = c.orangeSoft,
+                                    modifier = Modifier.fillMaxWidth()
+                                )
+                            } else {
+                                HorizontalDivider(color = c.border)
+                            }
+                        }
+                    }
+
+                    AndroidView(
+                        factory = { ctx ->
+                            WebView(ctx).apply {
+                                layoutParams = ViewGroup.LayoutParams(
+                                    ViewGroup.LayoutParams.MATCH_PARENT,
+                                    ViewGroup.LayoutParams.MATCH_PARENT
+                                )
+                                val cm = CookieManager.getInstance()
+                                cm.setAcceptCookie(true)
+                                cm.setAcceptThirdPartyCookies(this, true)
+
+                                settings.apply {
+                                    javaScriptEnabled = true
+                                    domStorageEnabled = true
+                                    useWideViewPort = true
+                                    loadWithOverviewMode = true
+                                    builtInZoomControls = true
+                                    displayZoomControls = false
+                                    userAgentString = container.session.getEffectiveUserAgent()
+                                }
+
+                                webChromeClient = object : WebChromeClient() {
+                                    override fun onProgressChanged(view: WebView?, newProgress: Int) {
+                                        loadProgress = newProgress
+                                    }
+
+                                    override fun onReceivedTitle(view: WebView?, title: String?) {
+                                        if (!title.isNullOrBlank()) pageTitle = title
+                                    }
+                                }
+
+                                webViewClient = object : WebViewClient() {
+                                    override fun shouldOverrideUrlLoading(
+                                        view: WebView?,
+                                        request: WebResourceRequest?
+                                    ): Boolean = false
+
+                                    override fun onPageStarted(
+                                        view: WebView?,
+                                        url: String?,
+                                        favicon: Bitmap?
+                                    ) {
+                                        if (!url.isNullOrEmpty()) currentUrl = url
+                                    }
+
+                                    override fun onPageFinished(view: WebView?, url: String?) {
+                                        if (!url.isNullOrEmpty()) currentUrl = url
+                                        CookieManager.getInstance().flush()
+                                        val ck = CookieManager.getInstance()
+                                            .getCookie("https://moeshare.cc")
+                                            .orEmpty()
+                                        if (url?.contains("login.php") == false && ck.contains("8017a_winduser=")) {
+                                            container.session.notifySessionChanged()
+                                        }
+                                    }
+                                }
+
+                                webViewRef = this
+                                loadUrl(startUrl)
+                            }
+                        },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .weight(1f)
+                    )
+                }
+            }
+        }
+    }
+
+    override fun onDestroy() {
+        webViewRef?.apply {
+            stopLoading()
+            destroy()
+        }
+        webViewRef = null
+        super.onDestroy()
     }
 
     private fun syncAndFinish() {
         CookieManager.getInstance().flush()
-        ThreadPreviewCache.clearAll()
-        MoeApp.instance.session.syncSessionAfterWebLogin()
-        MoeApp.instance.session.onSessionChanged?.invoke()
+        val container = (application as MoeApp).container
+        container.repository.clearAllCache()
+        container.session.syncSessionAfterWebLogin()
         finish()
     }
 }

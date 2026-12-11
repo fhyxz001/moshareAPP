@@ -1,16 +1,24 @@
-# 萌享 MoeShare 极简 Android 客户端
+# 萌享 MoeShare 现代化 Android 客户端
 
-基于原站 `https://moeshare.cc` 提取配色与 Logo 设计的极简论坛客户端，支持浏览版块、帖子列表、漫画图文阅读、网盘链接一键复制、站内搜索、每日打卡与登录态管理。
+基于原站 `https://moeshare.cc` 设计的现代化萌享 Android 客户端，采用 **Jetpack Compose + Material 3 + 分层 MVVM / Repository 架构**重构，提供更流畅的交互体验、更清晰的视觉层次与更完善的核心功能。
 
-## 视觉与配色
-- **Logo 与背景**: 取自原站 `images/wind8black/logo2.png`、`logo.png` 与星空背景 `bg5.WebP`。
-- **配色方案**: 星空深蓝底色 (`#0B0F1A`) + 萌享活力橙 (`#FF6A1A` / `#FF5500`) + Logo 冰青蓝 (`#4EA8BE` / `#428A9E`)，同时支持日间纸白模式切换。
+## 架构与技术栈
+- **UI 层**: 100% Jetpack Compose + Material 3（全面适配 Edge-to-Edge、`跟随系统 / 纯白日间 / 星空暗夜` 三态主题实时切换、折叠屏/平板自适应分栏）。
+- **状态与导航**: 单 Activity 驱动（`MainActivity`）配合独立作用域的页面回退栈（`MoeNavViewModel`）与单向数据流 `ViewModel` + `StateFlow`。
+- **数据与缓存**: `MoeRepository` 统一协调网络请求、防重并发封面加载（`BangumiClient` / 原帖首图）、`MoeCache`（线程安全纯 JVM LRU 缓存）与 `AppPreferences`（设置、搜索历史、收藏夹与阅读足迹）。
+- **网络与过盾**: `WebSessionManager` 内置无头 WebView Fetch 桥接引擎与 OkHttp 回退，配合独立 Compose 托管的 `WebBrowserActivity` 处理登录与 Cloudflare 验证。
 
 ## 核心功能
-1. **版块导航**: 完整涵盖漫画版块与事务版块（坛娘相谈室、原创区、实体分流区、电子发布区等）。
-2. **动态与搜索**: 支持查看最新帖子、今日热帖、精华区以及简繁关键词搜索。
-3. **极简阅读器**: 适配手机阅读帖子正文，支持点击图片全屏查看、自动识别百度/夸克/115/PikPak/磁力等网盘链接并一键复制（含提取码）、支持快速回复。
-4. **Cloudflare 与登录支持**: 内置 WebView 会话桥接引擎，支持网页登录/过盾验证，也支持直接导入浏览器 Cookie。
+1. **版块导航（版块）**: 展示全站发帖/在线脉冲数据、置顶公告直达、快捷搜索入口与分类版块网格（自动按屏幕宽度切换 1/2/3 列）。
+2. **发现广场（发现）**: 聚合最新发帖、今日热帖、精华推荐与坛娘相谈，支持列表 / 瀑布流视图即时切换与页码跳转。
+3. **全站搜索（搜索）**: 支持搜主题与搜作者切换、本地搜索历史记录、多页结果翻页与简繁提示。
+4. **阅读与资源解锁（帖子详情）**:
+   - 结构化引用块、楼层「只看楼主」筛选、帖子收藏、引用回复底部弹窗与页码快速跳转。
+   - 自动识别百度、夸克、115、阿里、PikPak、MEGA、蓝奏云、123云盘、磁力及论坛附件，按链接就近匹配提取码与解压密码并支持一键复制。
+   - 完整支持付费隐藏帖购买流程与 `verifyhash` 过期自动重试。
+5. **全屏看图器**: 支持多图左右翻页、双指捏合缩放、双击放大及保存图片至相册（`Pictures/MoeShare`）。
+6. **个人中心（我的）**: 展示积分与活跃数据（MB / MD / 国库券 / 打卡 / 活跃度 / 发帖 / 在线时长 / YQBD）、收藏夹与阅读足迹、Bangumi 封面接口设置、Cookie 导入与主题设置。
 
-## 自动构建与发布
-仓库已配置 `.github/workflows/release.yml`：每次向 `main` 分支提交代码时，GitHub Actions 会自动执行单元测试、构建并签名 APK，随后自动创建 GitHub Release 并上传 `.apk` 安装包。
+## 自动构建与测试
+- 运行单元测试与构建：`./gradlew testDebugUnitTest assembleDebug assembleRelease --no-daemon`
+- 仓库已配置 `.github/workflows/release.yml`：推送至 `main` / `master` 分支时自动执行单元测试、构建并签名发布 `.apk`。

@@ -1,0 +1,165 @@
+package cc.moeshare.app.ui.theme
+
+import android.app.Activity
+import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.darkColorScheme
+import androidx.compose.material3.lightColorScheme
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.ReadOnlyComposable
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalView
+import androidx.core.view.WindowCompat
+import cc.moeshare.app.data.ThemeMode
+
+@Immutable
+data class MoeColors(
+    val isDark: Boolean,
+    val bg: Color,
+    val surface: Color,
+    val surfaceAlt: Color,
+    val header: Color,
+    val border: Color,
+    val textPrimary: Color,
+    val textSecondary: Color,
+    val textMuted: Color,
+    val orange: Color,
+    val orangeSoft: Color,
+    val teal: Color,
+    val tealSoft: Color,
+    val sticky: Color,
+    val stickySoft: Color,
+    val digest: Color,
+    val digestSoft: Color,
+    val link: Color
+)
+
+private val LightMoeColors = MoeColors(
+    isDark = false,
+    bg = MoePalette.LightBg,
+    surface = MoePalette.LightSurface,
+    surfaceAlt = MoePalette.LightSurfaceAlt,
+    header = MoePalette.LightHeader,
+    border = MoePalette.LightBorder,
+    textPrimary = MoePalette.LightTextPrimary,
+    textSecondary = MoePalette.LightTextSecondary,
+    textMuted = MoePalette.LightTextMuted,
+    orange = MoePalette.LightOrange,
+    orangeSoft = MoePalette.LightOrangeSoft,
+    teal = MoePalette.LightTeal,
+    tealSoft = MoePalette.LightTealSoft,
+    sticky = MoePalette.LightSticky,
+    stickySoft = MoePalette.LightStickySoft,
+    digest = MoePalette.LightDigest,
+    digestSoft = MoePalette.LightDigestSoft,
+    link = MoePalette.LightLink
+)
+
+private val DarkMoeColors = MoeColors(
+    isDark = true,
+    bg = MoePalette.DarkBg,
+    surface = MoePalette.DarkSurface,
+    surfaceAlt = MoePalette.DarkSurfaceAlt,
+    header = MoePalette.DarkHeader,
+    border = MoePalette.DarkBorder,
+    textPrimary = MoePalette.DarkTextPrimary,
+    textSecondary = MoePalette.DarkTextSecondary,
+    textMuted = MoePalette.DarkTextMuted,
+    orange = MoePalette.DarkOrange,
+    orangeSoft = MoePalette.DarkOrangeSoft,
+    teal = MoePalette.DarkTeal,
+    tealSoft = MoePalette.DarkTealSoft,
+    sticky = MoePalette.DarkSticky,
+    stickySoft = MoePalette.DarkStickySoft,
+    digest = MoePalette.DarkDigest,
+    digestSoft = MoePalette.DarkDigestSoft,
+    link = MoePalette.DarkLink
+)
+
+val LocalMoeColors = staticCompositionLocalOf { LightMoeColors }
+
+private val LightColorScheme = lightColorScheme(
+    primary = MoePalette.LightOrange,
+    onPrimary = Color.White,
+    primaryContainer = MoePalette.LightOrangeSoft,
+    onPrimaryContainer = MoePalette.LightOrange,
+    secondary = MoePalette.LightTeal,
+    onSecondary = Color.White,
+    secondaryContainer = MoePalette.LightTealSoft,
+    onSecondaryContainer = MoePalette.LightTeal,
+    background = MoePalette.LightBg,
+    onBackground = MoePalette.LightTextPrimary,
+    surface = MoePalette.LightSurface,
+    onSurface = MoePalette.LightTextPrimary,
+    surfaceVariant = MoePalette.LightSurfaceAlt,
+    onSurfaceVariant = MoePalette.LightTextSecondary,
+    outline = MoePalette.LightBorder,
+    error = MoePalette.LightSticky
+)
+
+private val DarkColorScheme = darkColorScheme(
+    primary = MoePalette.DarkOrange,
+    onPrimary = Color.White,
+    primaryContainer = MoePalette.DarkOrangeSoft,
+    onPrimaryContainer = MoePalette.DarkOrange,
+    secondary = MoePalette.DarkTeal,
+    onSecondary = Color.Black,
+    secondaryContainer = MoePalette.DarkTealSoft,
+    onSecondaryContainer = MoePalette.DarkTeal,
+    background = MoePalette.DarkBg,
+    onBackground = MoePalette.DarkTextPrimary,
+    surface = MoePalette.DarkSurface,
+    onSurface = MoePalette.DarkTextPrimary,
+    surfaceVariant = MoePalette.DarkSurfaceAlt,
+    onSurfaceVariant = MoePalette.DarkTextSecondary,
+    outline = MoePalette.DarkBorder,
+    error = MoePalette.DarkSticky
+)
+
+object MoeTheme {
+    val colors: MoeColors
+        @Composable
+        @ReadOnlyComposable
+        get() = LocalMoeColors.current
+}
+
+@Composable
+fun MoeShareTheme(
+    themeMode: ThemeMode,
+    forceDarkSystemBars: Boolean = false,
+    content: @Composable () -> Unit
+) {
+    val darkTheme = when (themeMode) {
+        ThemeMode.SYSTEM -> isSystemInDarkTheme()
+        ThemeMode.LIGHT -> false
+        ThemeMode.DARK -> true
+    }
+
+    val colors = if (darkTheme) DarkMoeColors else LightMoeColors
+    val colorScheme = if (darkTheme) DarkColorScheme else LightColorScheme
+
+    val view = LocalView.current
+    if (!view.isInEditMode) {
+        SideEffect {
+            val window = (view.context as? Activity)?.window
+            if (window != null) {
+                val controller = WindowCompat.getInsetsController(window, view)
+                val lightIcons = !darkTheme && !forceDarkSystemBars
+                controller.isAppearanceLightStatusBars = lightIcons
+                controller.isAppearanceLightNavigationBars = lightIcons
+            }
+        }
+    }
+
+    CompositionLocalProvider(LocalMoeColors provides colors) {
+        MaterialTheme(
+            colorScheme = colorScheme,
+            typography = MoeTypography,
+            content = content
+        )
+    }
+}

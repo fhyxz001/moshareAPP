@@ -15,12 +15,12 @@ import java.util.concurrent.TimeUnit
 object BangumiClient {
 
     const val DEFAULT_API_BASE = "https://api.bgm.tv"
-    private const val BGM_USER_AGENT = "MoeShareAPP/1.0 (https://github.com/fhyxz001/moshareAPP)"
+    private const val BGM_USER_AGENT = "MoeShareAPP/2.0 (https://github.com/fhyxz001/moshareAPP)"
     private val JSON_MEDIA_TYPE = "application/json; charset=utf-8".toMediaType()
 
     private val BRACKET_TAG_REGEX = Regex("""\[[^\]]*]|【[^】]*】""")
     private val PAREN_META_REGEX = Regex(
-        """[（(][^）)]*(?:汉化|自扫|自购|原版|简|繁|中文|日文|英文|百度|夸克|115|度盘|MEGA|PikPak|PDF|EPUB|MOBI|AZW3|ZIP|RAR|DL|RAW|Digital|C\d+|完结|合集|单行本|卷|话|全\d+)[^）)]*[）)]""",
+        """[（(][^）)]*(?:汉化|自扫|自购|原版|简|繁|中文|日文|英文|台版|港版|日版|百度|夸克|115|度盘|MEGA|PikPak|PDF|EPUB|MOBI|AZW3|ZIP|RAR|DL|RAW|Digital|C\d+|完结|合集|单行本|卷|话|全\d+)[^）)]*[）)]""",
         RegexOption.IGNORE_CASE
     )
     private val TRAILING_VOL_REGEX = Regex(
@@ -28,11 +28,11 @@ object BangumiClient {
         RegexOption.IGNORE_CASE
     )
     private val TRAILING_NOISE_REGEX = Regex(
-        """(?:\s*(?:完结|合集|补档|分流|自扫|自购|汉化|电子版|单行本|连载中?))+$""",
+        """(?:\s*(?:完结|合集|补档|分流|自扫|自购|汉化|电子版|单行本|连载中?|台版|港版|日版))+$""",
         RegexOption.IGNORE_CASE
     )
     private val META_WORDS_REGEX = Regex(
-        """^(?:汉化|自扫|自购|原版|简中|繁中|简体|繁体|中文|日文|英文|百度|夸克|115|度盘|MEGA|PikPak|PDF|EPUB|MOBI|AZW3|ZIP|RAR|补档|分流|单行本|合集|完结|连载|CG|RAW|DL)$""",
+        """^(?:汉化|自扫|自购|原版|简中|繁中|简体|繁体|中文|日文|英文|台版|港版|日版|百度|夸克|115|度盘|MEGA|PikPak|PDF|EPUB|MOBI|AZW3|ZIP|RAR|补档|分流|单行本|合集|完结|连载|CG|RAW|DL)$""",
         RegexOption.IGNORE_CASE
     )
 
@@ -68,7 +68,6 @@ object BangumiClient {
             return cleaned.take(40).trim()
         }
 
-        // Fallback: check bracketed segments if title itself was enclosed in brackets
         val bracketCandidate = BRACKET_TAG_REGEX.findAll(rawTitle)
             .map { it.value.drop(1).dropLast(1).trim() }
             .firstOrNull { seg -> seg.length >= 2 && !META_WORDS_REGEX.matches(seg) }
