@@ -3,6 +3,8 @@ package cc.moeshare.app.data
 import org.jsoup.Jsoup
 import org.jsoup.nodes.Document
 import org.jsoup.nodes.Element
+import org.jsoup.nodes.Entities
+import org.jsoup.nodes.Node
 import org.jsoup.nodes.TextNode
 import org.jsoup.parser.Parser
 
@@ -20,10 +22,10 @@ object MoeParser {
     private val PRICE_HINT_REGEX = Regex("""(?:售价|需要)[：:\s]*([0-9]+\s*[a-zA-Z\u4e00-\u9fa5]+)""")
     private val CDATA_REGEX = Regex("""<!\[CDATA\[(.*?)]]>""", RegexOption.DOT_MATCHES_ALL)
     private val PAN_URL_REGEX = Regex(
-        """https?://(?:pan\.baidu\.com|pan\.quark\.cn|mega\.nz|115\.com|115cdn\.com|mypikpak\.com|www\.aliyundrive\.com|www\.alipan\.com|aliyundrive\.com|alipan\.com|drive\.uc\.cn|cloud\.189\.cn|www\.123pan\.com|123pan\.com|www\.123684\.com|123684\.com|www\.123865\.com|123865\.com|pan\.xunlei\.com|[a-z0-9-]*\.?lanzou[a-z]*\.com|terabox\.com|www\.terabox\.com|1024tera\.com|drive\.google\.com|1drv\.ms|onedrive\.live\.com|gofile\.io|pixeldrain\.com|www\.mediafire\.com)[^\s"'<>]+""",
+        """https?://(?:pan\.baidu\.com|pan\.quark\.cn|mega\.nz|115\.com|115cdn\.com|mypikpak\.com|www\.aliyundrive\.com|www\.alipan\.com|aliyundrive\.com|alipan\.com|drive\.uc\.cn|cloud\.189\.cn|www\.123pan\.com|123pan\.com|www\.123684\.com|123684\.com|www\.123865\.com|123865\.com|pan\.xunlei\.com|[a-z0-9-]*\.?lanzou[a-z]*\.com|terabox\.com|www\.terabox\.com|1024tera\.com|drive\.google\.com|1drv\.ms|onedrive\.live\.com|gofile\.io|pixeldrain\.com|www\.mediafire\.com)[^\s"'<>)\]}，。；：、（）【】\u4e00-\u9fa5]+""",
         RegexOption.IGNORE_CASE
     )
-    private val MAGNET_REGEX = Regex("""magnet:\?xt=urn:btih:[a-zA-Z0-9]+[^\s"'<>]*""")
+    private val MAGNET_REGEX = Regex("""magnet:\?xt=urn:btih:[a-zA-Z0-9]+[^\s"'<>)\]}，。；：、（）【】\u4e00-\u9fa5]*""")
     private val CODE_REGEX = Regex(
         """(?:提取码|访问码|(?<!解压)密码|pwd)[：:\s]*([a-zA-Z0-9]{3,8})""",
         RegexOption.IGNORE_CASE
@@ -524,7 +526,10 @@ object MoeParser {
 
             val images = mutableListOf<String>()
             for (img in contentCopy.select("img")) {
-                val src = img.attr("src").ifEmpty { img.attr("data-src") }
+                val src = img.attr("src")
+                    .ifEmpty { img.attr("data-src") }
+                    .ifEmpty { img.attr("data-original") }
+                    .ifEmpty { img.attr("file") }
                 if (src.isNotEmpty()) {
                     val abs = resolveUrl(src)
                     img.attr("src", abs)
@@ -602,6 +607,7 @@ object MoeParser {
     private fun buildContentSegments(contentCopy: Element, payQuote: Element?): List<PostContentSegment> {
         val segments = mutableListOf<PostContentSegment>()
         val htmlBuf = StringBuilder()
+        val payQuoteText = payQuote?.text()?.trim()
 
         fun flushHtml() {
             val h = htmlBuf.toString().trim()
@@ -611,12 +617,12 @@ object MoeParser {
             htmlBuf.clear()
         }
 
-        for (node in contentCopy.childNodes()) {
+        fun collect(node: Node) {
             when (node) {
                 is TextNode -> {
                     val t = node.text()
                     if (t.isNotBlank()) {
-                        htmlBuf.append(org.jsoup.nodes.Entities.escape(t))
+                        htmlBuf.append(Entities.escape(t))
                     }
                 }
                 is Element -> {
@@ -626,22 +632,29 @@ object MoeParser {
                         node.tagName().equals("fieldset", ignoreCase = true)
 
                     if (isQuoteEl) {
-                        val isPayQuote = (payQuote != null && node.text() == payQuote.text()) ||
-                            (node.text().contains("隐藏") && node.text().contains("购买"))
+                        val qText = node.text().trim()
+                        val isPayQuote = (payQuoteText != null && qText == payQuoteText) ||
+                            (qText.contains("隐藏") && (qText.contains("购买") || qText.contains("售价")))
                         if (isPayQuote) {
-                            // Paywall gets dedicated interactive card below, omit noisy inline button HTML
-                            continue
+                            return
                         }
                         flushHtml()
-                        val quoteText = node.text().trim()
-                        if (quoteText.isNotEmpty()) {
-                            segments.add(PostContentSegment.Quote(quoteText, isPaywallHint = false))
+                        if (qText.isNotEmpty()) {
+                            segments.add(PostContentSegment.Quote(qText, isPaywallHint = false))
+                        }
+                    } else if (node.selectFirst("blockquote, .blockquote, .quote, fieldset") != null) {
+                        for (child in node.childNodes()) {
+                            collect(child)
                         }
                     } else {
                         htmlBuf.append(node.outerHtml())
                     }
                 }
             }
+        }
+
+        for (node in contentCopy.childNodes()) {
+            collect(node)
         }
         flushHtml()
         return segments
@@ -698,8 +711,14 @@ object MoeParser {
             val h = a.attr("href")
             if (h.isNotEmpty()) urls.putIfAbsent(resolveUrl(h), a.text().trim())
         }
-        PAN_URL_REGEX.findAll(text).forEach { urls.putIfAbsent(it.value, it.value) }
-        MAGNET_REGEX.findAll(text).forEach { urls.putIfAbsent(it.value, it.value) }
+        PAN_URL_REGEX.findAll(text).forEach {
+            val clean = it.value.trimEnd(')', ']', '}', '，', '。', '；', ',', ';')
+            urls.putIfAbsent(clean, clean)
+        }
+        MAGNET_REGEX.findAll(text).forEach {
+            val clean = it.value.trimEnd(')', ']', '}', '，', '。', '；', ',', ';')
+            urls.putIfAbsent(clean, clean)
+        }
 
         val globalCode = CODE_REGEX.find(text)?.groupValues?.getOrNull(1).orEmpty()
         val globalDecompress = DECOMPRESS_REGEX.find(text)?.groupValues?.getOrNull(1).orEmpty()

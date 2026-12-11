@@ -17,10 +17,12 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.lazy.staggeredgrid.LazyVerticalStaggeredGrid
 import androidx.compose.foundation.lazy.staggeredgrid.StaggeredGridCells
 import androidx.compose.foundation.lazy.staggeredgrid.StaggeredGridItemSpan
 import androidx.compose.foundation.lazy.staggeredgrid.items
+import androidx.compose.foundation.lazy.staggeredgrid.rememberLazyStaggeredGridState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Public
@@ -35,8 +37,12 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextOverflow
@@ -46,6 +52,7 @@ import cc.moeshare.app.data.ThreadItem
 import cc.moeshare.app.data.ThreadViewMode
 import cc.moeshare.app.ui.components.BottomPagerBar
 import cc.moeshare.app.ui.components.NoticeCard
+import cc.moeshare.app.ui.components.ScrollToTopPill
 import cc.moeshare.app.ui.components.ThreadListCard
 import cc.moeshare.app.ui.components.ThreadListSkeleton
 import cc.moeshare.app.ui.components.ThreadWaterfallCard
@@ -53,6 +60,7 @@ import cc.moeshare.app.ui.components.ThreadWaterfallSkeleton
 import cc.moeshare.app.ui.components.ViewModeToggleChip
 import cc.moeshare.app.ui.theme.MoeTheme
 import cc.moeshare.app.ui.viewmodel.ThreadListViewModel
+import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -67,6 +75,26 @@ fun ThreadListScreen(
 ) {
     val c = MoeTheme.colors
     val state by viewModel.uiState.collectAsState()
+    val scope = rememberCoroutineScope()
+    val listState = rememberLazyListState()
+    val gridState = rememberLazyStaggeredGridState()
+
+    val showScrollTop by remember(viewMode) {
+        derivedStateOf {
+            if (viewMode == ThreadViewMode.WATERFALL) {
+                gridState.firstVisibleItemIndex > 3
+            } else {
+                listState.firstVisibleItemIndex > 3
+            }
+        }
+    }
+
+    LaunchedEffect(state.currentBaseUrl, state.currentPage, state.threads.firstOrNull()?.tid) {
+        if (state.threads.isNotEmpty() || state.subBoards.isNotEmpty()) {
+            listState.scrollToItem(0)
+            gridState.scrollToItem(0)
+        }
+    }
 
     Column(
         modifier = Modifier
@@ -181,6 +209,7 @@ fun ThreadListScreen(
                                 else -> 2
                             }
                             LazyVerticalStaggeredGrid(
+                                state = gridState,
                                 columns = StaggeredGridCells.Fixed(cols),
                                 contentPadding = PaddingValues(10.dp),
                                 horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -209,6 +238,7 @@ fun ThreadListScreen(
                     }
                     else -> {
                         LazyColumn(
+                            state = listState,
                             contentPadding = PaddingValues(12.dp),
                             verticalArrangement = Arrangement.spacedBy(10.dp),
                             modifier = Modifier.fillMaxSize()
@@ -225,6 +255,7 @@ fun ThreadListScreen(
                                 ThreadListCard(
                                     item = item,
                                     coverImages = state.coverMap[item.tid] ?: item.previewImages,
+                                    coverChecked = state.checkedTids.contains(item.tid),
                                     onRequestCover = viewModel::requestCover,
                                     onClick = { onThreadClick(item) }
                                 )
@@ -233,6 +264,22 @@ fun ThreadListScreen(
                     }
                 }
             }
+
+            ScrollToTopPill(
+                visible = showScrollTop && state.threads.isNotEmpty(),
+                onClick = {
+                    scope.launch {
+                        if (viewMode == ThreadViewMode.WATERFALL) {
+                            gridState.animateScrollToItem(0)
+                        } else {
+                            listState.animateScrollToItem(0)
+                        }
+                    }
+                },
+                modifier = Modifier
+                    .align(Alignment.BottomEnd)
+                    .padding(14.dp)
+            )
         }
 
         BottomPagerBar(

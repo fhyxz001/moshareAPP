@@ -8,6 +8,9 @@ import android.os.Build
 import android.os.Environment
 import android.provider.MediaStore
 import android.widget.Toast
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.snap
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
@@ -194,11 +197,18 @@ private fun ZoomableImagePage(
     onSingleTap: () -> Unit
 ) {
     var scale by remember(imageUrl) { mutableFloatStateOf(1f) }
+    var isAnimating by remember(imageUrl) { mutableStateOf(false) }
+    val animatedScale by animateFloatAsState(
+        targetValue = scale,
+        animationSpec = if (isAnimating) tween(220) else snap(),
+        finishedListener = { isAnimating = false },
+        label = "zoom_scale"
+    )
     var offset by remember(imageUrl) { mutableStateOf(Offset.Zero) }
     var containerSize by remember { mutableStateOf(IntSize.Zero) }
 
     fun clampOffset(raw: Offset, s: Float): Offset {
-        if (s <= 1f) return Offset.Zero
+        if (s <= 1.01f) return Offset.Zero
         val maxX = ((containerSize.width * (s - 1f)) / 2f).coerceAtLeast(0f)
         val maxY = ((containerSize.height * (s - 1f)) / 2f).coerceAtLeast(0f)
         return Offset(
@@ -215,6 +225,7 @@ private fun ZoomableImagePage(
                 detectTapGestures(
                     onTap = { onSingleTap() },
                     onDoubleTap = {
+                        isAnimating = true
                         if (scale > 1.2f) {
                             scale = 1f
                             offset = Offset.Zero
@@ -231,11 +242,16 @@ private fun ZoomableImagePage(
                         val event = awaitPointerEvent()
                         val pointerCount = event.changes.count { it.pressed }
                         if (pointerCount > 1 || scale > 1.01f) {
+                            isAnimating = false
                             val zoomChange = event.calculateZoom()
                             val panChange = event.calculatePan()
                             val newScale = (scale * zoomChange).coerceIn(1f, 4.5f)
                             scale = newScale
-                            offset = clampOffset(offset + panChange, newScale)
+                            offset = if (newScale <= 1.01f) {
+                                Offset.Zero
+                            } else {
+                                clampOffset(offset + panChange, newScale)
+                            }
                             event.changes.forEach { change ->
                                 if (change.positionChanged()) change.consume()
                             }
@@ -255,8 +271,8 @@ private fun ZoomableImagePage(
             modifier = Modifier
                 .fillMaxSize()
                 .graphicsLayer {
-                    scaleX = scale
-                    scaleY = scale
+                    scaleX = animatedScale
+                    scaleY = animatedScale
                     translationX = offset.x
                     translationY = offset.y
                 }

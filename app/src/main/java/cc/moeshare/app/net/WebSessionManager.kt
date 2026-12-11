@@ -127,7 +127,6 @@ class WebSessionManager(
                 notifySessionChanged()
             }
         }
-        _sessionState.value = SessionState(isLoggedIn = false, version = _sessionState.value.version + 1)
     }
 
     fun syncSessionAfterWebLogin() {

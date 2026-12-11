@@ -284,6 +284,21 @@ fun ProfileScreen(
                                             style = MaterialTheme.typography.bodySmall
                                         )
                                     }
+
+                                    if (!state.profile.isLoggedIn && !state.hasCookie) {
+                                        Spacer(modifier = Modifier.width(8.dp))
+                                        Button(
+                                            onClick = onOpenWebLogin,
+                                            colors = ButtonDefaults.buttonColors(
+                                                containerColor = c.orange,
+                                                contentColor = Color.White
+                                            ),
+                                            shape = RoundedCornerShape(10.dp),
+                                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
+                                        ) {
+                                            Text("登录", style = MaterialTheme.typography.labelMedium)
+                                        }
+                                    }
                                 }
                             }
 
@@ -501,7 +516,7 @@ fun ProfileScreen(
                                 onClick = { viewModel.clearAllCache() }
                             )
 
-                            if (state.profile.isLoggedIn || state.syncStatusHint?.contains("Cookie") == false) {
+                            if (state.profile.isLoggedIn || state.hasCookie) {
                                 HorizontalDivider(color = c.border, modifier = Modifier.padding(horizontal = 16.dp))
                                 SettingsActionRow(
                                     icon = Icons.AutoMirrored.Rounded.Logout,

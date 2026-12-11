@@ -27,6 +27,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -49,13 +50,14 @@ import kotlin.math.abs
 fun ThreadListCard(
     item: ThreadItem,
     coverImages: List<String>,
+    coverChecked: Boolean = true,
     onRequestCover: (ThreadItem) -> Unit,
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val c = MoeTheme.colors
-    LaunchedEffect(item.tid) {
-        if (!item.isAnnouncement && coverImages.isEmpty()) {
+    LaunchedEffect(item.tid, coverChecked) {
+        if (!item.isAnnouncement && !coverChecked && coverImages.isEmpty()) {
             onRequestCover(item)
         }
     }
@@ -251,16 +253,17 @@ fun ThreadWaterfallCard(
     modifier: Modifier = Modifier
 ) {
     val c = MoeTheme.colors
-    var imageFailed by remember(item.tid, coverImages) { mutableStateOf(false) }
+    val aspectRatios = remember { floatArrayOf(0.72f, 0.82f, 0.68f, 0.92f, 0.76f) }
+    val placeholderRatio = aspectRatios[abs(item.tid.hashCode()) % aspectRatios.size]
 
-    LaunchedEffect(item.tid) {
+    var imageFailed by remember(item.tid, coverImages) { mutableStateOf(false) }
+    var resolvedRatio by remember(item.tid, coverImages) { mutableFloatStateOf(placeholderRatio) }
+
+    LaunchedEffect(item.tid, coverChecked) {
         if (!item.isAnnouncement && !coverChecked) {
             onRequestCover(item)
         }
     }
-
-    val aspectRatios = remember { floatArrayOf(0.72f, 0.82f, 0.68f, 0.92f, 0.76f) }
-    val placeholderRatio = aspectRatios[abs(item.tid.hashCode()) % aspectRatios.size]
 
     Surface(
         modifier = modifier
@@ -279,6 +282,14 @@ fun ThreadWaterfallCard(
                             model = coverImages.first(),
                             contentDescription = item.title,
                             contentScale = ContentScale.Crop,
+                            onSuccess = { state ->
+                                val d = state.result.drawable
+                                val w = d.intrinsicWidth
+                                val h = d.intrinsicHeight
+                                if (w > 0 && h > 0) {
+                                    resolvedRatio = (w.toFloat() / h.toFloat()).coerceIn(0.62f, 1.48f)
+                                }
+                            },
                             loading = {
                                 ShimmerBox(
                                     modifier = Modifier
@@ -293,7 +304,7 @@ fun ThreadWaterfallCard(
                             },
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .heightIn(min = 132.dp, max = 320.dp)
+                                .aspectRatio(resolvedRatio)
                                 .clip(RoundedCornerShape(topStart = 16.dp, topEnd = 16.dp))
                         )
                     }

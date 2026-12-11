@@ -22,6 +22,7 @@ import kotlinx.coroutines.launch
 
 data class ProfileUiState(
     val profile: UserProfile = UserProfile(isLoggedIn = false),
+    val hasCookie: Boolean = false,
     val settings: UserSettings = UserSettings(),
     val bookmarksCount: Int = 0,
     val historyCount: Int = 0,
@@ -39,6 +40,7 @@ class ProfileViewModel(
 
     private val _uiState = MutableStateFlow(
         ProfileUiState(
+            hasCookie = session.hasLoginCookie(),
             settings = prefs.settings.value,
             bookmarksCount = prefs.bookmarks.value.size,
             historyCount = prefs.readingHistory.value.size,
@@ -81,6 +83,7 @@ class ProfileViewModel(
         if (!hasCookie) {
             _uiState.value = _uiState.value.copy(
                 profile = UserProfile(isLoggedIn = false),
+                hasCookie = false,
                 syncStatusHint = "登录或导入 Cookie 解锁全部漫画版块",
                 isSyncing = false,
                 cacheSummary = repository.cacheSummary()
@@ -90,6 +93,7 @@ class ProfileViewModel(
 
         syncJob?.cancel()
         _uiState.value = _uiState.value.copy(
+            hasCookie = true,
             isSyncing = true,
             syncStatusHint = if (!_uiState.value.profile.isLoggedIn) "正在同步个人资料..." else null
         )
@@ -100,6 +104,7 @@ class ProfileViewModel(
                     val p = res.data
                     _uiState.value = _uiState.value.copy(
                         profile = p,
+                        hasCookie = session.hasLoginCookie() || p.isLoggedIn,
                         isSyncing = false,
                         syncStatusHint = if (p.isLoggedIn) null else "会话已失效，请重新登录",
                         cacheSummary = repository.cacheSummary()
@@ -171,6 +176,7 @@ class ProfileViewModel(
         repository.clearAllCache()
         _uiState.value = _uiState.value.copy(
             profile = UserProfile(isLoggedIn = false),
+            hasCookie = false,
             syncStatusHint = "已清除本地登录状态",
             toastMessage = "已退出登录并清除 Cookie",
             cacheSummary = repository.cacheSummary()

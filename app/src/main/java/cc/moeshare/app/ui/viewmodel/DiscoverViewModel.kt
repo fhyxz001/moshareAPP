@@ -14,6 +14,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 
 enum class FeedChannel(val label: String, val url: String, val requiresLogin: Boolean) {
@@ -28,6 +29,7 @@ data class DiscoverUiState(
     val items: List<ThreadItem> = emptyList(),
     val currentPage: Int = 1,
     val totalPages: Int = 1,
+    val pageUrls: Map<Int, String> = emptyMap(),
     val isInitialLoading: Boolean = true,
     val isRefreshing: Boolean = false,
     val noticeMessage: String? = null,
@@ -65,9 +67,10 @@ class DiscoverViewModel(
         }
         viewModelScope.launch {
             prefs.settings
+                .map { Triple(it.bangumiEnabled, it.bangumiApiBase, it.bangumiToken) }
+                .distinctUntilChanged()
                 .drop(1)
                 .collect {
-                    // Refresh preview covers if Bangumi API setting changed
                     _uiState.value = _uiState.value.copy(coverMap = emptyMap(), checkedTids = emptySet())
                 }
         }
@@ -75,7 +78,13 @@ class DiscoverViewModel(
 
     fun selectChannel(channel: FeedChannel) {
         if (_uiState.value.channel == channel && _uiState.value.items.isNotEmpty()) return
-        _uiState.value = _uiState.value.copy(channel = channel, items = emptyList(), currentPage = 1, totalPages = 1)
+        _uiState.value = _uiState.value.copy(
+            channel = channel,
+            items = emptyList(),
+            currentPage = 1,
+            totalPages = 1,
+            pageUrls = emptyMap()
+        )
         loadPage(1, showSkeleton = true)
     }
 
@@ -96,8 +105,9 @@ class DiscoverViewModel(
             challengeUrl = null
         )
 
+        val pageUrlOverride = _uiState.value.pageUrls[page]
         loadJob = viewModelScope.launch {
-            when (val res = repository.loadFeed(channel.url, page)) {
+            when (val res = repository.loadFeed(channel.url, page, pageUrlOverride)) {
                 is RepoResult.Success -> {
                     val data = res.data
                     val preChecked = mutableSetOf<String>()
@@ -113,6 +123,7 @@ class DiscoverViewModel(
                         items = data.items,
                         currentPage = data.currentPage,
                         totalPages = data.totalPages,
+                        pageUrls = data.pageUrls.ifEmpty { _uiState.value.pageUrls },
                         isInitialLoading = false,
                         isRefreshing = false,
                         noticeMessage = data.noticeMessage ?: if (data.items.isEmpty()) {

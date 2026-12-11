@@ -24,8 +24,11 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.Campaign
 import androidx.compose.material.icons.rounded.Lock
+import androidx.compose.material.icons.rounded.LockOpen
 import androidx.compose.material.icons.rounded.Public
 import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -37,6 +40,9 @@ import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -232,6 +238,54 @@ fun BoardsScreen(
                         }
                     }
 
+                    // Guest Welcome CTA Banner
+                    if (!state.isLoggedIn) {
+                        item(key = "guest_cta") {
+                            Surface(
+                                color = c.tealSoft.copy(alpha = 0.72f),
+                                shape = RoundedCornerShape(14.dp),
+                                border = BorderStroke(1.dp, c.teal.copy(alpha = 0.28f)),
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 11.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.LockOpen,
+                                        contentDescription = null,
+                                        tint = c.teal,
+                                        modifier = Modifier.size(19.dp)
+                                    )
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(
+                                            text = "当前为访客模式",
+                                            color = c.textPrimary,
+                                            style = MaterialTheme.typography.titleSmall
+                                        )
+                                        Text(
+                                            text = "登录账号或通过安全验证后可浏览全部漫画版块",
+                                            color = c.textSecondary,
+                                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Normal)
+                                        )
+                                    }
+                                    Button(
+                                        onClick = onSessionPillClick,
+                                        colors = ButtonDefaults.buttonColors(
+                                            containerColor = c.teal,
+                                            contentColor = Color.White
+                                        ),
+                                        shape = RoundedCornerShape(10.dp),
+                                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
+                                    ) {
+                                        Text("登录", style = MaterialTheme.typography.labelMedium)
+                                    }
+                                }
+                            }
+                        }
+                    }
+
                     // Categorized Boards
                     for (category in state.categories) {
                         item(key = "cat_${category.id}") {
@@ -250,7 +304,13 @@ fun BoardsScreen(
                                 Text(
                                     text = category.title,
                                     color = c.textPrimary,
-                                    style = MaterialTheme.typography.titleMedium
+                                    style = MaterialTheme.typography.titleMedium,
+                                    modifier = Modifier.weight(1f)
+                                )
+                                Text(
+                                    text = "${category.boards.size} 个版块",
+                                    color = c.textMuted,
+                                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Normal)
                                 )
                             }
                         }
@@ -344,12 +404,15 @@ private fun AnnouncementBanner(
     onClick: (ThreadItem) -> Unit
 ) {
     val c = MoeTheme.colors
-    val primary = announcements.first()
+    var activeIndex by remember(announcements) { mutableIntStateOf(0) }
+    val safeIndex = activeIndex.coerceIn(0, announcements.lastIndex)
+    val active = announcements[safeIndex]
+
     Surface(
         modifier = Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(14.dp))
-            .clickable { onClick(primary) },
+            .clickable { onClick(active) },
         color = c.orangeSoft.copy(alpha = 0.72f),
         shape = RoundedCornerShape(14.dp),
         border = BorderStroke(1.dp, c.orange.copy(alpha = 0.25f))
@@ -366,19 +429,36 @@ private fun AnnouncementBanner(
                 modifier = Modifier.size(18.dp)
             )
             Text(
-                text = primary.title,
+                text = active.title,
                 color = c.textPrimary,
                 style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Medium),
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f)
             )
-            Icon(
-                imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
-                contentDescription = null,
-                tint = c.orange,
-                modifier = Modifier.size(18.dp)
-            )
+            if (announcements.size > 1) {
+                Surface(
+                    color = c.surface.copy(alpha = 0.85f),
+                    shape = RoundedCornerShape(999.dp),
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(999.dp))
+                        .clickable { activeIndex = (safeIndex + 1) % announcements.size }
+                ) {
+                    Text(
+                        text = "${safeIndex + 1}/${announcements.size} 下一条",
+                        color = c.orange,
+                        style = MaterialTheme.typography.labelSmall,
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                    )
+                }
+            } else {
+                Icon(
+                    imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+                    contentDescription = null,
+                    tint = c.orange,
+                    modifier = Modifier.size(18.dp)
+                )
+            }
         }
     }
 }
@@ -484,8 +564,9 @@ fun BoardCard(
 
                 if (board.lastPostTitle.isNotEmpty()) {
                     Spacer(modifier = Modifier.height(6.dp))
+                    val timeSuffix = if (board.lastPostTime.isNotEmpty()) " (${board.lastPostTime})" else ""
                     Text(
-                        text = "最新 · ${board.lastPostTitle}",
+                        text = "最新 · ${board.lastPostTitle}$timeSuffix",
                         color = c.link,
                         style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Normal),
                         maxLines = 1,

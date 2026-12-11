@@ -9,11 +9,14 @@ import cc.moeshare.app.data.MoeRepository
 import cc.moeshare.app.data.RepoResult
 import cc.moeshare.app.data.ThreadItem
 import cc.moeshare.app.data.TopicFilter
+import cc.moeshare.app.net.WebSessionManager
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 
 data class ThreadListUiState(
@@ -37,6 +40,7 @@ class ThreadListViewModel(
     private val fid: String,
     initialTitle: String,
     private val repository: MoeRepository,
+    private val session: WebSessionManager,
     private val prefs: AppPreferences
 ) : ViewModel() {
 
@@ -56,9 +60,21 @@ class ThreadListViewModel(
     init {
         loadPage(1, showSkeleton = true)
         viewModelScope.launch {
-            prefs.settings.drop(1).collect {
-                _uiState.value = _uiState.value.copy(coverMap = emptyMap(), checkedTids = emptySet())
-            }
+            session.sessionState
+                .drop(1)
+                .distinctUntilChanged()
+                .collect {
+                    loadPage(_uiState.value.currentPage, showSkeleton = false)
+                }
+        }
+        viewModelScope.launch {
+            prefs.settings
+                .map { Triple(it.bangumiEnabled, it.bangumiApiBase, it.bangumiToken) }
+                .distinctUntilChanged()
+                .drop(1)
+                .collect {
+                    _uiState.value = _uiState.value.copy(coverMap = emptyMap(), checkedTids = emptySet())
+                }
         }
     }
 
@@ -158,11 +174,12 @@ class ThreadListViewModel(
         private val fid: String,
         private val initialTitle: String,
         private val repository: MoeRepository,
+        private val session: WebSessionManager,
         private val prefs: AppPreferences
     ) : ViewModelProvider.Factory {
         @Suppress("UNCHECKED_CAST")
         override fun <T : ViewModel> create(modelClass: Class<T>): T {
-            return ThreadListViewModel(fid, initialTitle, repository, prefs) as T
+            return ThreadListViewModel(fid, initialTitle, repository, session, prefs) as T
         }
     }
 }

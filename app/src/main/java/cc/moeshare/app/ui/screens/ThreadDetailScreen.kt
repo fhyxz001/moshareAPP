@@ -50,9 +50,11 @@ import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -69,9 +71,11 @@ import cc.moeshare.app.data.ResourceLink
 import cc.moeshare.app.ui.components.BottomPagerBar
 import cc.moeshare.app.ui.components.NoticeCard
 import cc.moeshare.app.ui.components.PostFloorCard
+import cc.moeshare.app.ui.components.ScrollToTopPill
 import cc.moeshare.app.ui.components.ShimmerBox
 import cc.moeshare.app.ui.theme.MoeTheme
 import cc.moeshare.app.ui.viewmodel.ThreadDetailViewModel
+import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -88,6 +92,10 @@ fun ThreadDetailScreen(
     val ctx = LocalContext.current
     val state by viewModel.uiState.collectAsState()
     val listState = rememberLazyListState()
+    val scope = rememberCoroutineScope()
+    val showScrollTop by remember {
+        derivedStateOf { listState.firstVisibleItemIndex > 1 }
+    }
 
     var showReplySheet by remember { mutableStateOf(false) }
     var replyQuotePrefix by remember { mutableStateOf("") }
@@ -362,26 +370,52 @@ fun ThreadDetailScreen(
                                 }
                             }
 
-                            items(visiblePosts, key = { it.pid }) { post ->
-                                PostFloorCard(
-                                    post = post,
-                                    isPurchasing = state.isPurchasing,
-                                    onImageClick = onOpenImages,
-                                    onBuyClick = { p -> viewModel.purchaseFloor(p, onNeedLogin) },
-                                    onQuoteReplyClick = { p -> openReplyFor(p) },
-                                    onLinkClick = { url ->
-                                        val linkedTid = MoeParser.extractTid(url)
-                                        val linkedFid = MoeParser.extractFid(url)
-                                        when {
-                                            linkedTid != null -> onOpenThread(linkedTid, "帖子 #$linkedTid")
-                                            linkedFid != null -> onOpenBoard(linkedFid, "版块 #$linkedFid")
-                                            else -> onOpenWebClick(url, "萌享链接")
+                            if (visiblePosts.isEmpty() && state.onlyOp) {
+                                item(key = "only_op_empty") {
+                                    Surface(
+                                        color = c.surface,
+                                        shape = RoundedCornerShape(16.dp),
+                                        border = BorderStroke(1.dp, c.border),
+                                        modifier = Modifier.fillMaxWidth()
+                                    ) {
+                                        Column(
+                                            modifier = Modifier.padding(20.dp),
+                                            horizontalAlignment = Alignment.CenterHorizontally,
+                                            verticalArrangement = Arrangement.spacedBy(10.dp)
+                                        ) {
+                                            Text(
+                                                text = "本页暂未检测到楼主发言",
+                                                color = c.textSecondary,
+                                                style = MaterialTheme.typography.bodyMedium
+                                            )
+                                            TextButton(onClick = viewModel::toggleOnlyOp) {
+                                                Text("查看全部楼层", color = c.orange)
+                                            }
                                         }
-                                    },
-                                    onResourceOpenClick = { res: ResourceLink ->
-                                        onOpenWebClick(res.url, res.label)
                                     }
-                                )
+                                }
+                            } else {
+                                items(visiblePosts, key = { it.pid }) { post ->
+                                    PostFloorCard(
+                                        post = post,
+                                        isPurchasing = state.isPurchasing,
+                                        onImageClick = onOpenImages,
+                                        onBuyClick = { p -> viewModel.purchaseFloor(p, onNeedLogin) },
+                                        onQuoteReplyClick = { p -> openReplyFor(p) },
+                                        onLinkClick = { url ->
+                                            val linkedTid = MoeParser.extractTid(url)
+                                            val linkedFid = MoeParser.extractFid(url)
+                                            when {
+                                                linkedTid != null -> onOpenThread(linkedTid, "帖子 #$linkedTid")
+                                                linkedFid != null -> onOpenBoard(linkedFid, "版块 #$linkedFid")
+                                                else -> onOpenWebClick(url, "萌享链接")
+                                            }
+                                        },
+                                        onResourceOpenClick = { res: ResourceLink ->
+                                            onOpenWebClick(res.url, res.label)
+                                        }
+                                    )
+                                }
                             }
 
                             item(key = "bottom_space") {
@@ -391,6 +425,14 @@ fun ThreadDetailScreen(
                     }
                 }
             }
+
+            ScrollToTopPill(
+                visible = showScrollTop && state.posts.isNotEmpty(),
+                onClick = { scope.launch { listState.animateScrollToItem(0) } },
+                modifier = Modifier
+                    .align(Alignment.BottomEnd)
+                    .padding(14.dp)
+            )
         }
 
         BottomPagerBar(

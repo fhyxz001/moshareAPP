@@ -17,9 +17,11 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
@@ -90,12 +92,13 @@ fun PostFloorCard(
 ) {
     val c = MoeTheme.colors
     val ctx = LocalContext.current
+    val isOp = post.floorLabel == "楼主"
 
     Surface(
         modifier = modifier.fillMaxWidth(),
         color = c.surface,
         shape = RoundedCornerShape(18.dp),
-        border = BorderStroke(1.dp, c.border)
+        border = BorderStroke(1.dp, if (isOp) c.orange.copy(alpha = 0.28f) else c.border)
     ) {
         Column(modifier = Modifier.padding(16.dp)) {
             // Author Header
@@ -150,6 +153,23 @@ fun PostFloorCard(
                     }
                 }
 
+                if (post.plainText.isNotBlank()) {
+                    IconButton(
+                        onClick = {
+                            copyToClipboard(ctx, post.plainText)
+                            Toast.makeText(ctx, "已复制楼层文本", Toast.LENGTH_SHORT).show()
+                        },
+                        modifier = Modifier.size(30.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.ContentCopy,
+                            contentDescription = "复制正文",
+                            tint = c.textMuted,
+                            modifier = Modifier.size(15.dp)
+                        )
+                    }
+                }
+
                 TextButton(
                     onClick = { onQuoteReplyClick(post) },
                     contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp)
@@ -170,7 +190,6 @@ fun PostFloorCard(
 
                 Spacer(modifier = Modifier.width(4.dp))
 
-                val isOp = post.floorLabel == "楼主"
                 MoePillBadge(
                     text = post.floorLabel,
                     containerColor = if (isOp) c.orangeSoft else c.surfaceAlt,
@@ -204,11 +223,15 @@ fun PostFloorCard(
                                     shape = RoundedCornerShape(10.dp),
                                     modifier = Modifier.fillMaxWidth()
                                 ) {
-                                    Row(modifier = Modifier.padding(10.dp)) {
+                                    Row(
+                                        modifier = Modifier
+                                            .height(IntrinsicSize.Min)
+                                            .padding(10.dp)
+                                    ) {
                                         Box(
                                             modifier = Modifier
                                                 .width(3.dp)
-                                                .heightIn(min = 24.dp)
+                                                .fillMaxHeight()
                                                 .clip(RoundedCornerShape(999.dp))
                                                 .background(c.teal)
                                         )
@@ -394,8 +417,27 @@ private fun ResourceVaultSection(
                 Text(
                     text = "已识别资源链接（共 ${links.size} 个）",
                     color = c.teal,
-                    style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold)
+                    style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                    modifier = Modifier.weight(1f)
                 )
+                val shareableLinks = links.filter { !it.isForumAttachment }
+                if (shareableLinks.size > 1) {
+                    TextButton(
+                        onClick = {
+                            val allText = shareableLinks.joinToString("\n") { res ->
+                                buildString {
+                                    append("${res.label}: ${res.url}")
+                                    if (res.code.isNotEmpty()) append(" 提取码: ${res.code}")
+                                    if (res.extractPassword.isNotEmpty()) append(" 解压密码: ${res.extractPassword}")
+                                }
+                            }
+                            onCopy("全部 ${shareableLinks.size} 个链接", allText)
+                        },
+                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp)
+                    ) {
+                        Text("复制全部", color = c.teal, style = MaterialTheme.typography.labelSmall)
+                    }
+                }
             }
 
             for (res in links) {

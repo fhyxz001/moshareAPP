@@ -246,4 +246,28 @@ class MoeParserTest {
         assertEquals(5, result.totalPages)
         assertEquals("https://moeshare.cc/searcher.php?sid=777&page=2", result.pageUrls[2])
     }
+
+    @Test
+    fun parseThreadDetail_extractsNestedQuotesLazyImagesAndStripsUrlPunctuation() {
+        val html = """
+            <html><body>
+            <div class="read_t" id="readfloor_12">
+              <div class="readName b"><a href="u/99">Helper</a></div>
+              <div class="tpc_content">
+                <div class="wrapper"><blockquote class="quote">嵌套引用块内容</blockquote><p>正文提示</p></div>
+                <img data-original="attachment/Mon_2612/cover.webp" />
+                地址：(https://pan.baidu.com/s/1cleanUrl)，提取码：k888
+              </div>
+            </div>
+            </body></html>
+        """.trimIndent()
+
+        val detail = MoeParser.parseThreadDetail(html, "333")
+        val post = detail.posts.first()
+
+        assertTrue(post.segments.any { it is PostContentSegment.Quote && it.text == "嵌套引用块内容" })
+        assertEquals(listOf("https://moeshare.cc/attachment/Mon_2612/cover.webp"), post.images)
+        assertEquals("https://pan.baidu.com/s/1cleanUrl", post.resourceLinks.first().url)
+        assertEquals("k888", post.resourceLinks.first().code)
+    }
 }

@@ -43,6 +43,7 @@ class MoeNavViewModel : ViewModel() {
     }
 
     fun push(route: MoeRoute) {
+        if (backStack.lastOrNull()?.route == route) return
         backStack.add(NavStackEntry(route = route))
     }
 

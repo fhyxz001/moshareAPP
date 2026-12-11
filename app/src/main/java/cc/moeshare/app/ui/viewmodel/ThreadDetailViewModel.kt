@@ -10,9 +10,12 @@ import cc.moeshare.app.data.PurchaseOutcome
 import cc.moeshare.app.data.RepoResult
 import cc.moeshare.app.data.SavedThreadEntry
 import cc.moeshare.app.net.WebSessionManager
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.launch
 
 data class ConfirmBuyDialogState(
@@ -59,12 +62,22 @@ class ThreadDetailViewModel(
         )
     )
     val uiState: StateFlow<ThreadDetailUiState> = _uiState.asStateFlow()
+    private var loadJob: Job? = null
 
     init {
         loadPage(1, forceRefresh = false)
+        viewModelScope.launch {
+            session.sessionState
+                .drop(1)
+                .distinctUntilChanged()
+                .collect {
+                    loadPage(_uiState.value.currentPage, forceRefresh = true)
+                }
+        }
     }
 
     fun loadPage(page: Int, forceRefresh: Boolean = false) {
+        loadJob?.cancel()
         val cur = _uiState.value
         _uiState.value = cur.copy(
             isLoading = cur.posts.isEmpty(),
@@ -73,7 +86,7 @@ class ThreadDetailViewModel(
             challengeUrl = null
         )
 
-        viewModelScope.launch {
+        loadJob = viewModelScope.launch {
             when (val res = repository.loadThreadDetail(tid, page, forceRefresh, boardNameHint)) {
                 is RepoResult.Success -> {
                     val d = res.data

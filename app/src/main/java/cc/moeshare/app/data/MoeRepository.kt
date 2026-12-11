@@ -81,15 +81,13 @@ class MoeRepository(
         return RepoResult.Success(parsed)
     }
 
-    suspend fun loadFeed(feedUrl: String, page: Int): RepoResult<SearchResult> {
-        val url = if (feedUrl.contains("thread-htm-fid-") || feedUrl.contains("thread.php")) {
-            buildPageUrl(feedUrl, page)
-        } else if (page <= 1) {
-            feedUrl
-        } else if (feedUrl.contains("?")) {
-            "$feedUrl&page=$page"
-        } else {
-            "$feedUrl?page=$page"
+    suspend fun loadFeed(feedUrl: String, page: Int, pageUrlOverride: String? = null): RepoResult<SearchResult> {
+        val url = when {
+            !pageUrlOverride.isNullOrBlank() -> pageUrlOverride
+            feedUrl.contains("thread-htm-fid-") || feedUrl.contains("thread.php") -> buildPageUrl(feedUrl, page)
+            page <= 1 -> feedUrl
+            feedUrl.contains("?") -> "$feedUrl&page=$page"
+            else -> "$feedUrl?page=$page"
         }
 
         val res = network.fetchHtml(url)

@@ -135,6 +135,7 @@ fun MoeAppShell(
                                 fid = route.fid,
                                 initialTitle = route.title,
                                 repository = container.repository,
+                                session = container.session,
                                 prefs = container.prefs
                             )
                         }

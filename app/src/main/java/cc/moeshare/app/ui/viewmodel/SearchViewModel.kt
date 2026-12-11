@@ -11,7 +11,9 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 
 data class SearchUiState(
@@ -48,9 +50,13 @@ class SearchViewModel(
             }
         }
         viewModelScope.launch {
-            prefs.settings.drop(1).collect {
-                _uiState.value = _uiState.value.copy(coverMap = emptyMap(), checkedTids = emptySet())
-            }
+            prefs.settings
+                .map { Triple(it.bangumiEnabled, it.bangumiApiBase, it.bangumiToken) }
+                .distinctUntilChanged()
+                .drop(1)
+                .collect {
+                    _uiState.value = _uiState.value.copy(coverMap = emptyMap(), checkedTids = emptySet())
+                }
         }
     }
 
