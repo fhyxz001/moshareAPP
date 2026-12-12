@@ -35,7 +35,10 @@ class BoardsViewModel(
 
     private val _uiState = MutableStateFlow(
         BoardsUiState(
-            categories = MoeParser.defaultCategories(requiresLogin = !session.hasLoginCookie()),
+            categories = filterAccessibleCategories(
+                MoeParser.defaultCategories(requiresLogin = !session.hasLoginCookie()),
+                isLoggedIn = session.hasLoginCookie()
+            ),
             isLoggedIn = session.hasLoginCookie()
         )
     )
@@ -60,8 +63,9 @@ class BoardsViewModel(
                 is RepoResult.Success -> {
                     val data = res.data
                     val loggedIn = data.isLoggedIn || session.hasLoginCookie()
+                    val rawCategories = data.categories.ifEmpty { MoeParser.defaultCategories(!loggedIn) }
                     _uiState.value = _uiState.value.copy(
-                        categories = data.categories.ifEmpty { MoeParser.defaultCategories(!loggedIn) },
+                        categories = filterAccessibleCategories(rawCategories, loggedIn),
                         stats = data.stats,
                         announcements = data.announcements,
                         username = if (data.isLoggedIn) data.username else "访客",
@@ -88,6 +92,18 @@ class BoardsViewModel(
 
     fun dismissChallenge() {
         _uiState.value = _uiState.value.copy(challengeUrl = null)
+    }
+
+    private fun filterAccessibleCategories(
+        categories: List<BoardCategory>,
+        isLoggedIn: Boolean
+    ): List<BoardCategory> {
+        return categories.mapNotNull { category ->
+            val accessibleBoards = category.boards.filter { board ->
+                isLoggedIn || !board.requiresLogin
+            }
+            if (accessibleBoards.isEmpty()) null else category.copy(boards = accessibleBoards)
+        }
     }
 
     class Factory(

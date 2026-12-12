@@ -488,7 +488,7 @@ fun BoardCard(
     modifier: Modifier = Modifier
 ) {
     val c = MoeTheme.colors
-    val visual = remember(board.id, board.name, isGeneralCategory) {
+    val visual = remember(board.fid, board.name, isGeneralCategory) {
         boardVisualSpec(board, isGeneralCategory)
     }
 
