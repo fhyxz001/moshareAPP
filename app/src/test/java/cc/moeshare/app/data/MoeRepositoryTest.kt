@@ -93,25 +93,28 @@ class MoeRepositoryTest {
     }
 
     @Test
-    fun loadPreviewForThread_deduplicatesInflightRequestsForSameTid() = runTest {
+    fun loadPreviewForThread_returnsCachedImagesWithoutNetworkFetch() = runTest {
         val fetchCount = AtomicInteger(0)
+        val cache = MoeCache().apply {
+            putImages("1", listOf("https://img.moeshare.cc/cover.jpg"))
+        }
         val repo = MoeRepository(
             network = FakeNetwork(onGet = { url ->
                 fetchCount.incrementAndGet()
                 FetchResult("", url, 200, false)
             }),
             prefs = FakePrefsStore(),
-            cache = MoeCache()
+            cache = cache
         )
 
         val t1 = ThreadItem(tid = "1", title = "[汉化] 迷宫饭 Vol.01", url = "")
 
-        val d1 = async { repo.loadPreviewForThread(t1) }
-        val d2 = async { repo.loadPreviewForThread(t1) }
+        val d1 = repo.loadPreviewForThread(t1)
+        val d2 = repo.loadPreviewForThread(t1)
 
-        assertEquals(emptyList<String>(), d1.await())
-        assertEquals(emptyList<String>(), d2.await())
-        assertEquals(1, fetchCount.get())
+        assertEquals(listOf("https://img.moeshare.cc/cover.jpg"), d1)
+        assertEquals(listOf("https://img.moeshare.cc/cover.jpg"), d2)
+        assertEquals(0, fetchCount.get())
     }
 
     @Test

@@ -22,6 +22,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
+import androidx.compose.material.icons.automirrored.rounded.MenuBook
 import androidx.compose.material.icons.rounded.AutoStories
 import androidx.compose.material.icons.rounded.Brush
 import androidx.compose.material.icons.rounded.Campaign
@@ -31,7 +32,6 @@ import androidx.compose.material.icons.rounded.Forum
 import androidx.compose.material.icons.rounded.LocalLibrary
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.LockOpen
-import androidx.compose.material.icons.rounded.MenuBook
 import androidx.compose.material.icons.rounded.Movie
 import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material.icons.rounded.PhotoLibrary
@@ -608,7 +608,7 @@ private fun boardVisualSpec(board: ForumBoard, isGeneralCategory: Boolean): Boar
             Icons.Rounded.Translate, Color(0xFF4F8CFF), Color(0xFF38BDF8)
         )
         name.contains("生肉") || name.contains("日文") || name.contains("原版") -> BoardVisualSpec(
-            Icons.Rounded.MenuBook, Color(0xFF8B5CF6), Color(0xFFA855F7)
+            Icons.AutoMirrored.Rounded.MenuBook, Color(0xFF8B5CF6), Color(0xFFA855F7)
         )
         name.contains("画集") || name.contains("插画") || name.contains("同人") -> BoardVisualSpec(
             Icons.Rounded.Brush, Color(0xFFEC4899), Color(0xFFF43F5E)
