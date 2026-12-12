@@ -4,12 +4,13 @@ import android.content.Intent
 import android.net.Uri
 import android.widget.Toast
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -22,22 +23,18 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
-import androidx.compose.material.icons.automirrored.rounded.Login
 import androidx.compose.material.icons.automirrored.rounded.Logout
 import androidx.compose.material.icons.rounded.Bookmark
-import androidx.compose.material.icons.rounded.CalendarMonth
 import androidx.compose.material.icons.rounded.CleaningServices
 import androidx.compose.material.icons.rounded.Dns
 import androidx.compose.material.icons.rounded.Public
-import androidx.compose.material.icons.rounded.Cookie
 import androidx.compose.material.icons.rounded.History
-import androidx.compose.material.icons.rounded.ImageSearch
 import androidx.compose.material.icons.rounded.Refresh
-import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.SystemUpdate
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -55,6 +52,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.VerticalDivider
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -65,13 +63,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import cc.moeshare.app.BuildConfig
@@ -80,6 +76,9 @@ import cc.moeshare.app.data.ThemeMode
 import cc.moeshare.app.data.ThreadViewMode
 import cc.moeshare.app.ui.components.ImportCookieDialog
 import cc.moeshare.app.ui.theme.MoeTheme
+import cc.moeshare.app.ui.theme.ScreenWidthClass
+import cc.moeshare.app.ui.theme.pressScale
+import cc.moeshare.app.ui.theme.staggeredEntrance
 import cc.moeshare.app.ui.viewmodel.ProfileViewModel
 import coil.compose.AsyncImage
 import coil.request.ImageRequest
@@ -87,7 +86,7 @@ import coil.request.ImageRequest
 @Composable
 fun ProfileScreen(
     viewModel: ProfileViewModel,
-    onOpenWebLogin: () -> Unit,
+    onLogin: () -> Unit,
     onOpenDailyCheckIn: () -> Unit,
     onOpenSavedThreads: (initialTab: Int) -> Unit
 ) {
@@ -185,7 +184,7 @@ fun ProfileScreen(
                             ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(targetUrl)))
                         }
                     },
-                    colors = ButtonDefaults.buttonColors(containerColor = c.orange, contentColor = Color.White)
+                    colors = ButtonDefaults.buttonColors(containerColor = c.action, contentColor = MaterialTheme.colorScheme.onPrimary)
                 ) {
                     Text(if (info.downloadUrl != null) "下载 APK" else "前往发布页")
                 }
@@ -209,7 +208,10 @@ fun ProfileScreen(
                         showLogoutConfirm = false
                         viewModel.logout()
                     },
-                    colors = ButtonDefaults.buttonColors(containerColor = c.sticky, contentColor = Color.White)
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = MaterialTheme.colorScheme.error,
+                        contentColor = MaterialTheme.colorScheme.onError
+                    )
                 ) {
                     Text("确定清除")
                 }
@@ -231,7 +233,7 @@ fun ProfileScreen(
                     modifier = Modifier
                         .statusBarsPadding()
                         .fillMaxWidth()
-                        .padding(horizontal = 14.dp, vertical = 12.dp),
+                        .padding(start = 18.dp, end = 8.dp, top = 4.dp, bottom = 4.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
@@ -240,21 +242,21 @@ fun ProfileScreen(
                         style = MaterialTheme.typography.titleLarge,
                         modifier = Modifier.weight(1f)
                     )
-                    if (state.isSyncing) {
-                        CircularProgressIndicator(
-                            color = c.orange,
-                            strokeWidth = 2.dp,
-                            modifier = Modifier.size(18.dp)
-                        )
-                    } else {
-                        IconButton(
-                            onClick = { viewModel.refreshProfile() },
-                            modifier = Modifier.size(34.dp)
-                        ) {
+                    IconButton(
+                        onClick = { viewModel.refreshProfile() },
+                        enabled = !state.isSyncing
+                    ) {
+                        if (state.isSyncing) {
+                            CircularProgressIndicator(
+                                color = c.action,
+                                strokeWidth = 2.dp,
+                                modifier = Modifier.size(18.dp)
+                            )
+                        } else {
                             Icon(
                                 imageVector = Icons.Rounded.Refresh,
                                 contentDescription = "同步个人资料",
-                                tint = c.textPrimary,
+                                tint = c.action,
                                 modifier = Modifier.size(20.dp)
                             )
                         }
@@ -264,314 +266,169 @@ fun ProfileScreen(
             }
         }
 
-        Box(
-            modifier = Modifier.weight(1f),
+        BoxWithConstraints(
+            modifier = Modifier.weight(1f).fillMaxWidth(),
             contentAlignment = Alignment.TopCenter
         ) {
+            val widthClass = ScreenWidthClass.fromWidth(maxWidth)
             LazyColumn(
-                contentPadding = PaddingValues(14.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
+                contentPadding = PaddingValues(widthClass.pagePadding),
+                verticalArrangement = Arrangement.spacedBy(widthClass.itemSpacing),
                 modifier = Modifier
                     .widthIn(max = 720.dp)
                     .fillMaxSize()
             ) {
-                // Hero Profile Card
                 item(key = "hero") {
-                    Surface(
-                        color = c.surface,
-                        shape = RoundedCornerShape(20.dp),
-                        border = BorderStroke(1.dp, c.border),
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Column {
-                            Box(modifier = Modifier.fillMaxWidth()) {
-                                // Subtle Starry Backdrop in Dark Mode / Warm Tint in Light Mode
-                                if (c.isDark) {
-                                    Image(
-                                        painter = painterResource(R.drawable.moeshare_starry_bg),
-                                        contentDescription = null,
-                                        contentScale = ContentScale.Crop,
-                                        alpha = 0.28f,
-                                        modifier = Modifier.matchParentSize()
-                                    )
+                    val hasSession = state.profile.isLoggedIn
+                    ProfileSection(modifier = Modifier.staggeredEntrance("hero", 0)) {
+                        Row(
+                            modifier = Modifier.padding(if (widthClass.isCompact) 14.dp else 18.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp)
+                        ) {
+                            AsyncImage(
+                                model = ImageRequest.Builder(ctx)
+                                    .data(state.profile.avatarUrl.ifEmpty { R.mipmap.ic_launcher_round })
+                                    .crossfade(true)
+                                    .error(R.mipmap.ic_launcher_round)
+                                    .placeholder(R.mipmap.ic_launcher_round)
+                                    .build(),
+                                contentDescription = null,
+                                contentScale = ContentScale.Crop,
+                                modifier = Modifier.size(if (widthClass.isCompact) 44.dp else 56.dp).clip(CircleShape)
+                            )
+                            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                Text(
+                                    text = state.profile.username,
+                                    color = c.textPrimary,
+                                    style = MaterialTheme.typography.titleMedium,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                                val meta = if (state.profile.isLoggedIn) {
+                                    buildString {
+                                        append("UID ${state.profile.uid}")
+                                        if (state.profile.userGroup.isNotEmpty()) append(" · ${state.profile.userGroup}")
+                                    }
                                 } else {
-                                    Box(
-                                        modifier = Modifier
-                                            .matchParentSize()
-                                            .background(
-                                                Brush.horizontalGradient(
-                                                    listOf(
-                                                        c.orangeSoft.copy(alpha = 0.5f),
-                                                        c.tealSoft.copy(alpha = 0.5f)
-                                                    )
-                                                )
-                                            )
-                                    )
+                                    state.syncStatusHint ?: "登录后可浏览全部漫画版块"
                                 }
-
-                                Row(
-                                    modifier = Modifier.padding(18.dp),
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    AsyncImage(
-                                        model = ImageRequest.Builder(ctx)
-                                            .data(state.profile.avatarUrl.ifEmpty { R.mipmap.ic_launcher_round })
-                                            .crossfade(true)
-                                            .error(R.mipmap.ic_launcher_round)
-                                            .placeholder(R.mipmap.ic_launcher_round)
-                                            .build(),
-                                        contentDescription = state.profile.username,
-                                        contentScale = ContentScale.Crop,
-                                        modifier = Modifier
-                                            .size(64.dp)
-                                            .clip(CircleShape)
-                                            .background(c.surface)
-                                    )
-
-                                    Spacer(modifier = Modifier.width(14.dp))
-
-                                    Column(modifier = Modifier.weight(1f)) {
-                                        Text(
-                                            text = state.profile.username,
-                                            color = c.textPrimary,
-                                            style = MaterialTheme.typography.titleLarge,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis
-                                        )
-                                        Spacer(modifier = Modifier.height(4.dp))
-                                        val meta = if (state.profile.isLoggedIn) {
-                                            buildString {
-                                                append("UID ${state.profile.uid}")
-                                                if (state.profile.userGroup.isNotEmpty()) append(" · ${state.profile.userGroup}")
-                                            }
-                                        } else {
-                                            state.syncStatusHint ?: "登录或导入 Cookie 解锁全部漫画版块"
-                                        }
-                                        Text(
-                                            text = meta,
-                                            color = c.textSecondary,
-                                            style = MaterialTheme.typography.bodySmall
-                                        )
-                                    }
-
-                                    if (!state.profile.isLoggedIn && !state.hasCookie) {
-                                        Spacer(modifier = Modifier.width(8.dp))
-                                        Button(
-                                            onClick = onOpenWebLogin,
-                                            colors = ButtonDefaults.buttonColors(
-                                                containerColor = c.orange,
-                                                contentColor = Color.White
-                                            ),
-                                            shape = RoundedCornerShape(10.dp),
-                                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
-                                        ) {
-                                            Text("登录", style = MaterialTheme.typography.labelMedium)
-                                        }
-                                    } else {
-                                        Spacer(modifier = Modifier.width(8.dp))
-                                        Button(
-                                            onClick = onOpenDailyCheckIn,
-                                            colors = ButtonDefaults.buttonColors(
-                                                containerColor = c.teal,
-                                                contentColor = Color.White
-                                            ),
-                                            shape = RoundedCornerShape(10.dp),
-                                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
-                                        ) {
-                                            Text("每日打卡", style = MaterialTheme.typography.labelMedium)
-                                        }
-                                    }
-                                }
+                                Text(meta, color = c.textSecondary, style = MaterialTheme.typography.bodySmall)
                             }
+                            Button(
+                                onClick = if (hasSession) onOpenDailyCheckIn else onLogin,
+                                colors = ButtonDefaults.buttonColors(
+                                    containerColor = c.action,
+                                    contentColor = MaterialTheme.colorScheme.onPrimary
+                                ),
+                                shape = RoundedCornerShape(10.dp),
+                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
+                            ) {
+                                Text(if (hasSession) "每日打卡" else "登录", style = MaterialTheme.typography.labelMedium)
+                            }
+                        }
+                        HorizontalDivider(color = c.border)
+                        Row(
+                            modifier = Modifier.fillMaxWidth().staggeredEntrance("library", 1),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            LibraryQuickCard(
+                                icon = Icons.Rounded.Bookmark,
+                                title = "我的收藏",
+                                subtitle = "${state.bookmarksCount} 篇主题",
+                                onClick = { onOpenSavedThreads(0) },
+                                modifier = Modifier.weight(1f)
+                            )
+                            VerticalDivider(modifier = Modifier.height(30.dp), color = c.border)
+                            LibraryQuickCard(
+                                icon = Icons.Rounded.History,
+                                title = "最近浏览",
+                                subtitle = "${state.historyCount} 条足迹",
+                                onClick = { onOpenSavedThreads(1) },
+                                modifier = Modifier.weight(1f)
+                            )
                         }
                     }
                 }
 
-                // My Library Row: Bookmarks & History
-                item(key = "library") {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                item(key = "preferences") {
+                    ProfileSection(
+                        title = "外观与阅读",
+                        modifier = Modifier.staggeredEntrance("preferences", 2)
                     ) {
-                        LibraryQuickCard(
-                            icon = Icons.Rounded.Bookmark,
-                            iconTint = c.orange,
-                            title = "我的收藏",
-                            subtitle = "${state.bookmarksCount} 篇主题",
-                            onClick = { onOpenSavedThreads(0) },
-                            modifier = Modifier.weight(1f)
+                        PreferenceSelector(
+                            title = "主题模式",
+                            options = listOf(ThemeMode.SYSTEM to "跟随系统", ThemeMode.LIGHT to "浅色", ThemeMode.DARK to "深色"),
+                            selected = state.settings.themeMode,
+                            onSelect = { viewModel.setThemeMode(it) }
                         )
-                        LibraryQuickCard(
-                            icon = Icons.Rounded.History,
-                            iconTint = c.teal,
-                            title = "最近浏览",
-                            subtitle = "${state.historyCount} 条足迹",
-                            onClick = { onOpenSavedThreads(1) },
-                            modifier = Modifier.weight(1f)
+                        PreferenceSelector(
+                            title = "帖子默认视图",
+                            options = listOf(ThreadViewMode.WATERFALL to "瀑布流画廊", ThreadViewMode.LIST to "紧凑列表"),
+                            selected = state.settings.viewMode,
+                            onSelect = { viewModel.setViewMode(it) }
                         )
                     }
                 }
-
-                // Appearance & Functional Preferences Card
-                item(key = "preferences") {
-                    Surface(
-                        color = c.surface,
-                        shape = RoundedCornerShape(18.dp),
-                        border = BorderStroke(1.dp, c.border),
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Column {
-                            Text(
-                                text = "外观与偏好",
-                                color = c.textMuted,
-                                style = MaterialTheme.typography.labelMedium,
-                                modifier = Modifier.padding(start = 16.dp, top = 14.dp, bottom = 8.dp)
-                            )
-
-                            // Theme Mode Segmented Selector
-                            Column(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(horizontal = 16.dp, vertical = 6.dp),
-                                verticalArrangement = Arrangement.spacedBy(8.dp)
-                            ) {
+                item(key = "network") {
+                    ProfileSection(title = "网络连接") {
+                        Row(
+                            modifier = Modifier.fillMaxWidth()
+                                .toggleable(
+                                    value = state.settings.dohEnabled,
+                                    role = Role.Switch,
+                                    onValueChange = { viewModel.setDohEnabled(it) }
+                                )
+                                .padding(horizontal = 16.dp, vertical = 12.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp)
+                        ) {
+                            Icon(Icons.Rounded.Dns, null, Modifier.size(20.dp), tint = c.action)
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text("DoH 加密解析", color = c.textPrimary, style = MaterialTheme.typography.titleSmall)
                                 Text(
-                                    text = "主题模式",
-                                    color = c.textPrimary,
-                                    style = MaterialTheme.typography.titleSmall
-                                )
-                                SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
-                                    val modes = listOf(
-                                        ThemeMode.SYSTEM to "跟随系统",
-                                        ThemeMode.LIGHT to "纯白日间",
-                                        ThemeMode.DARK to "星空暗夜"
-                                    )
-                                    modes.forEachIndexed { idx, (mode, label) ->
-                                        SegmentedButton(
-                                            selected = state.settings.themeMode == mode,
-                                            onClick = { viewModel.setThemeMode(mode) },
-                                            shape = SegmentedButtonDefaults.itemShape(idx, modes.size),
-                                            colors = SegmentedButtonDefaults.colors(
-                                                activeContainerColor = c.orangeSoft,
-                                                activeContentColor = c.orange,
-                                                inactiveContainerColor = c.surfaceAlt,
-                                                inactiveContentColor = c.textSecondary
-                                            )
-                                        ) {
-                                            Text(label, style = MaterialTheme.typography.labelMedium)
-                                        }
-                                    }
-                                }
-                            }
-
-                            Spacer(modifier = Modifier.height(6.dp))
-
-                            // Default View Mode Selector
-                            Column(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(horizontal = 16.dp, vertical = 6.dp),
-                                verticalArrangement = Arrangement.spacedBy(8.dp)
-                            ) {
-                                Text(
-                                    text = "帖子默认视图",
-                                    color = c.textPrimary,
-                                    style = MaterialTheme.typography.titleSmall
-                                )
-                                SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
-                                    val viewModes = listOf(
-                                        ThreadViewMode.WATERFALL to "瀑布流画廊",
-                                        ThreadViewMode.LIST to "紧凑列表"
-                                    )
-                                    viewModes.forEachIndexed { idx, (vmMode, label) ->
-                                        SegmentedButton(
-                                            selected = state.settings.viewMode == vmMode,
-                                            onClick = { viewModel.setViewMode(vmMode) },
-                                            shape = SegmentedButtonDefaults.itemShape(idx, viewModes.size),
-                                            colors = SegmentedButtonDefaults.colors(
-                                                activeContainerColor = c.tealSoft,
-                                                activeContentColor = c.teal,
-                                                inactiveContainerColor = c.surfaceAlt,
-                                                inactiveContentColor = c.textSecondary
-                                            )
-                                        ) {
-                                            Text(label, style = MaterialTheme.typography.labelMedium)
-                                        }
-                                    }
-                                }
-                            }
-
-                            HorizontalDivider(color = c.border, modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp))
-
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clickable { viewModel.setDohEnabled(!state.settings.dohEnabled) }
-                                    .padding(horizontal = 16.dp, vertical = 12.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(12.dp)
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Rounded.Dns,
-                                    contentDescription = null,
-                                    tint = c.teal,
-                                    modifier = Modifier.size(20.dp)
-                                )
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Text(
-                                        text = "DoH 加密解析加速",
-                                        color = c.textPrimary,
-                                        style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium)
-                                    )
-                                    Text(
-                                        text = "使用阿里 DoH 加速域名解析，失败自动回退系统 DNS",
-                                        color = c.textMuted,
-                                        style = MaterialTheme.typography.labelSmall
-                                    )
-                                }
-                                Switch(
-                                    checked = state.settings.dohEnabled,
-                                    onCheckedChange = { viewModel.setDohEnabled(it) }
+                                    text = "使用阿里 DoH，失败时自动切回系统 DNS",
+                                    color = c.textSecondary,
+                                    style = MaterialTheme.typography.bodySmall
                                 )
                             }
-
-                            HorizontalDivider(color = c.border, modifier = Modifier.padding(horizontal = 16.dp))
-
+                            Switch(checked = state.settings.dohEnabled, onCheckedChange = null)
+                        }
+                        HorizontalDivider(color = c.border, modifier = Modifier.padding(start = 48.dp))
+                        SettingsActionRow(
+                            icon = Icons.Rounded.Public,
+                            iconTint = c.action,
+                            title = "HTTP 代理",
+                            subtitle = state.settings.proxyAddress.ifEmpty { "未配置（直连）" },
+                            onClick = { showProxyDialog = true }
+                        )
+                    }
+                }
+                item(key = "application") {
+                    ProfileSection(title = "应用管理") {
+                        SettingsActionRow(
+                            icon = Icons.Rounded.CleaningServices,
+                            iconTint = c.action,
+                            title = "清理本地缓存",
+                            subtitle = state.cacheSummary,
+                            onClick = { viewModel.clearAllCache() }
+                        )
+                        HorizontalDivider(color = c.border, modifier = Modifier.padding(start = 48.dp))
+                        SettingsActionRow(
+                            icon = Icons.Rounded.SystemUpdate,
+                            iconTint = c.action,
+                            title = "检查更新",
+                            subtitle = if (state.isCheckingUpdate) "正在检查更新…" else "当前版本 v${BuildConfig.VERSION_NAME}",
+                            onClick = { viewModel.checkForUpdate() }
+                        )
+                        if (state.profile.isLoggedIn || state.hasCookie) {
+                            HorizontalDivider(color = c.border, modifier = Modifier.padding(start = 48.dp))
                             SettingsActionRow(
-                                icon = Icons.Rounded.Public,
-                                iconTint = c.teal,
-                                title = "HTTP 代理",
-                                subtitle = state.settings.proxyAddress.ifEmpty { "未配置（直连）" },
-                                onClick = { showProxyDialog = true }
+                                icon = Icons.AutoMirrored.Rounded.Logout,
+                                iconTint = MaterialTheme.colorScheme.error,
+                                title = "退出登录并清除 Cookie",
+                                onClick = { showLogoutConfirm = true }
                             )
-
-                            HorizontalDivider(color = c.border, modifier = Modifier.padding(horizontal = 16.dp))
-
-                            SettingsActionRow(
-                                icon = Icons.Rounded.CleaningServices,
-                                iconTint = c.teal,
-                                title = "清理本地缓存",
-                                onClick = { viewModel.clearAllCache() }
-                            )
-
-                            HorizontalDivider(color = c.border, modifier = Modifier.padding(horizontal = 16.dp))
-
-                            SettingsActionRow(
-                                icon = Icons.Rounded.SystemUpdate,
-                                iconTint = c.orange,
-                                title = "检查更新",
-                                onClick = { viewModel.checkForUpdate() }
-                            )
-
-                            if (state.profile.isLoggedIn || state.hasCookie) {
-                                HorizontalDivider(color = c.border, modifier = Modifier.padding(horizontal = 16.dp))
-                                SettingsActionRow(
-                                    icon = Icons.AutoMirrored.Rounded.Logout,
-                                    iconTint = c.sticky,
-                                    title = "退出登录并清除 Cookie",
-                                    onClick = { showLogoutConfirm = true }
-                                )
-                            }
                         }
                     }
                 }
@@ -581,35 +438,64 @@ fun ProfileScreen(
 }
 
 @Composable
-private fun ProfileStatBox(
-    label: String,
-    value: String,
-    valueColor: Color,
-    modifier: Modifier = Modifier
+private fun ProfileSection(
+    modifier: Modifier = Modifier,
+    title: String? = null,
+    content: @Composable ColumnScope.() -> Unit
 ) {
     val c = MoeTheme.colors
-    Surface(
-        color = c.surfaceAlt,
-        shape = RoundedCornerShape(12.dp),
-        modifier = modifier
-    ) {
-        Column(
-            modifier = Modifier.padding(vertical = 10.dp, horizontal = 4.dp),
-            horizontalAlignment = Alignment.CenterHorizontally
-        ) {
+    Column(modifier = modifier.fillMaxWidth()) {
+        if (title != null) {
             Text(
-                text = value,
-                color = valueColor,
-                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
-            Spacer(modifier = Modifier.height(2.dp))
-            Text(
-                text = label,
+                text = title,
                 color = c.textSecondary,
-                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Normal)
+                style = MaterialTheme.typography.labelLarge,
+                modifier = Modifier.padding(start = 4.dp, top = 6.dp, bottom = 8.dp)
             )
+        }
+        Surface(
+            color = c.surface,
+            shape = RoundedCornerShape(12.dp),
+            border = BorderStroke(1.dp, c.border),
+            shadowElevation = if (title == null) 1.dp else 0.dp
+        ) {
+            Column(modifier = Modifier.fillMaxWidth(), content = content)
+        }
+    }
+}
+
+@Composable
+private fun <T> PreferenceSelector(
+    title: String,
+    options: List<Pair<T, String>>,
+    selected: T,
+    onSelect: (T) -> Unit
+) {
+    val c = MoeTheme.colors
+    Column(
+        modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp)
+    ) {
+        Text(title, color = c.textPrimary, style = MaterialTheme.typography.titleSmall)
+        SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
+            options.forEachIndexed { index, (value, label) ->
+                SegmentedButton(
+                    selected = selected == value,
+                    onClick = { onSelect(value) },
+                    shape = SegmentedButtonDefaults.itemShape(index, options.size, RoundedCornerShape(9.dp)),
+                    colors = SegmentedButtonDefaults.colors(
+                        activeContainerColor = c.actionSoft,
+                        activeContentColor = c.action,
+                        inactiveContainerColor = c.surface,
+                        inactiveContentColor = c.textSecondary,
+                        activeBorderColor = c.action,
+                        inactiveBorderColor = c.border
+                    ),
+                    icon = {}
+                ) {
+                    Text(label, style = MaterialTheme.typography.labelMedium)
+                }
+            }
         }
     }
 }
@@ -617,39 +503,25 @@ private fun ProfileStatBox(
 @Composable
 private fun LibraryQuickCard(
     icon: ImageVector,
-    iconTint: Color,
     title: String,
     subtitle: String,
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val c = MoeTheme.colors
+    val interaction = remember { MutableInteractionSource() }
     Surface(
-        modifier = modifier
-            .clip(RoundedCornerShape(16.dp))
-            .clickable(onClick = onClick),
-        color = c.surface,
-        shape = RoundedCornerShape(16.dp),
-        border = BorderStroke(1.dp, c.border)
+        onClick = onClick,
+        interactionSource = interaction,
+        modifier = modifier.pressScale(interaction, 0.96f),
+        color = c.surface
     ) {
         Row(
-            modifier = Modifier.padding(14.dp),
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 14.dp),
+            horizontalArrangement = Arrangement.Center,
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Box(
-                modifier = Modifier
-                    .size(38.dp)
-                    .clip(RoundedCornerShape(10.dp))
-                    .background(iconTint.copy(alpha = 0.14f)),
-                contentAlignment = Alignment.Center
-            ) {
-                Icon(
-                    imageVector = icon,
-                    contentDescription = null,
-                    tint = iconTint,
-                    modifier = Modifier.size(20.dp)
-                )
-            }
+            Icon(icon, null, Modifier.size(20.dp), tint = c.action)
             Spacer(modifier = Modifier.width(10.dp))
             Column {
                 Text(
@@ -659,8 +531,8 @@ private fun LibraryQuickCard(
                 )
                 Text(
                     text = subtitle,
-                    color = c.textMuted,
-                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Normal)
+                    color = c.textSecondary,
+                    style = MaterialTheme.typography.bodySmall
                 )
             }
         }
@@ -676,27 +548,16 @@ private fun SettingsActionRow(
     onClick: () -> Unit
 ) {
     val c = MoeTheme.colors
+    val interaction = remember { MutableInteractionSource() }
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clickable(onClick = onClick)
+            .pressScale(interaction, 0.985f)
+            .clickable(interactionSource = interaction, indication = androidx.compose.foundation.LocalIndication.current, onClick = onClick)
             .padding(horizontal = 16.dp, vertical = 13.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Box(
-            modifier = Modifier
-                .size(36.dp)
-                .clip(RoundedCornerShape(10.dp))
-                .background(iconTint.copy(alpha = 0.13f)),
-            contentAlignment = Alignment.Center
-        ) {
-            Icon(
-                imageVector = icon,
-                contentDescription = null,
-                tint = iconTint,
-                modifier = Modifier.size(19.dp)
-            )
-        }
+        Icon(icon, null, Modifier.size(20.dp), tint = iconTint)
         Spacer(modifier = Modifier.width(12.dp))
         Column(modifier = Modifier.weight(1f)) {
             Text(

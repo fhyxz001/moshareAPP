@@ -1,21 +1,25 @@
 package cc.moeshare.app.ui.components
 
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.scaleIn
-import androidx.compose.animation.scaleOut
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -70,6 +74,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import cc.moeshare.app.data.ThreadViewMode
 import cc.moeshare.app.ui.theme.MoeTheme
+import cc.moeshare.app.ui.theme.pressScale
 
 @Composable
 fun MoeBrandMark(
@@ -79,19 +84,16 @@ fun MoeBrandMark(
     Box(
         modifier = modifier
             .size(size)
-            .clip(RoundedCornerShape(9.dp))
-            .background(
-                Brush.linearGradient(
-                    colors = listOf(Color(0xFFFF7A3D), Color(0xFFFF4D14))
-                )
-            ),
+            .clip(RoundedCornerShape(7.dp))
+            .background(MoeTheme.colors.action),
         contentAlignment = Alignment.Center
     ) {
         Text(
             text = "M",
-            color = Color.White,
+            color = MaterialTheme.colorScheme.onPrimary,
             fontSize = 15.sp,
-            fontWeight = FontWeight.ExtraBold
+            fontFamily = androidx.compose.ui.text.font.FontFamily.Serif,
+            fontWeight = FontWeight.Bold
         )
     }
 }
@@ -127,25 +129,33 @@ fun ViewModeToggleChip(
 ) {
     val c = MoeTheme.colors
     val isWaterfall = viewMode == ThreadViewMode.WATERFALL
+    val interaction = remember { MutableInteractionSource() }
     Surface(
         modifier = modifier
-            .clip(RoundedCornerShape(999.dp))
-            .clickable(onClick = onToggle),
+            .pressScale(interaction, targetScale = 0.94f)
+            .clip(RoundedCornerShape(9.dp))
+            .clickable(interactionSource = interaction, indication = null, onClick = onToggle),
         color = c.surfaceAlt,
         border = BorderStroke(1.dp, c.border),
-        shape = RoundedCornerShape(999.dp)
+        shape = RoundedCornerShape(9.dp)
     ) {
         Row(
             modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(4.dp)
         ) {
-            Icon(
-                imageVector = if (isWaterfall) Icons.Rounded.GridView else Icons.Rounded.ViewAgenda,
-                contentDescription = null,
-                tint = c.orange,
-                modifier = Modifier.size(15.dp)
-            )
+            AnimatedContent(
+                targetState = isWaterfall,
+                transitionSpec = { (fadeIn(tween(150)) + scaleIn(tween(150))) togetherWith fadeOut(tween(120)) },
+                label = "view_mode_icon"
+            ) { wf ->
+                Icon(
+                    imageVector = if (wf) Icons.Rounded.GridView else Icons.Rounded.ViewAgenda,
+                    contentDescription = null,
+                    tint = c.action,
+                    modifier = Modifier.size(15.dp)
+                )
+            }
             Text(
                 text = if (isWaterfall) "瀑布流" else "列表",
                 color = c.textPrimary,
@@ -162,7 +172,7 @@ fun ShimmerBox(
 ) {
     val c = MoeTheme.colors
     val base = c.surfaceAlt
-    val highlight = if (c.isDark) Color(0xFF283554) else Color(0xFFFFFFFF)
+    val highlight = if (c.isDark) c.border else c.surface
 
     val transition = rememberInfiniteTransition(label = "shimmer")
     val shift by transition.animateFloat(
@@ -200,7 +210,7 @@ fun NoticeCard(
     Surface(
         modifier = modifier.fillMaxWidth(),
         color = c.surface,
-        shape = RoundedCornerShape(16.dp),
+        shape = RoundedCornerShape(12.dp),
         border = BorderStroke(1.dp, c.border)
     ) {
         Column(modifier = Modifier.padding(16.dp)) {
@@ -212,13 +222,13 @@ fun NoticeCard(
                     modifier = Modifier
                         .size(34.dp)
                         .clip(CircleShape)
-                        .background(c.orangeSoft),
+                        .background(c.actionSoft),
                     contentAlignment = Alignment.Center
                 ) {
                     Icon(
                         imageVector = Icons.Rounded.WarningAmber,
                         contentDescription = null,
-                        tint = c.orange,
+                        tint = c.accent,
                         modifier = Modifier.size(19.dp)
                     )
                 }
@@ -234,8 +244,8 @@ fun NoticeCard(
                 Button(
                     onClick = onPrimaryClick,
                     colors = ButtonDefaults.buttonColors(
-                        containerColor = c.orange,
-                        contentColor = Color.White
+                        containerColor = c.action,
+                        contentColor = MaterialTheme.colorScheme.onPrimary
                     ),
                     shape = RoundedCornerShape(10.dp),
                     contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp)
@@ -305,65 +315,77 @@ fun BottomPagerBar(
         color = c.surface,
         border = BorderStroke(0.5.dp, c.border)
     ) {
-        Row(
-            modifier = Modifier
-                .navigationBarsPadding()
-                .fillMaxWidth()
-                .padding(horizontal = 10.dp, vertical = 6.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            TextButton(
-                onClick = onPrevPage,
-                enabled = currentPage > 1,
-                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp)
-            ) {
-                Icon(
-                    imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowLeft,
-                    contentDescription = null,
-                    modifier = Modifier.size(18.dp)
-                )
-                Text(text = "上页", style = MaterialTheme.typography.labelMedium)
-            }
-
-            Surface(
+        BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+            val isCompact = maxWidth < 360.dp
+            Row(
                 modifier = Modifier
-                    .clip(RoundedCornerShape(999.dp))
-                    .clickable(enabled = totalPages > 1) { showJumpDialog = true },
-                color = c.surfaceAlt,
-                shape = RoundedCornerShape(999.dp)
+                    .navigationBarsPadding()
+                    .fillMaxWidth()
+                    .padding(horizontal = if (isCompact) 6.dp else 10.dp, vertical = 6.dp),
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                Text(
-                    text = "$currentPage / $totalPages",
-                    color = c.textSecondary,
-                    style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
-                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp)
-                )
-            }
+                TextButton(
+                    onClick = onPrevPage,
+                    enabled = currentPage > 1,
+                    contentPadding = PaddingValues(horizontal = if (isCompact) 6.dp else 10.dp, vertical = 6.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowLeft,
+                        contentDescription = null,
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Text(
+                        text = if (isCompact) "上" else "上页",
+                        style = MaterialTheme.typography.labelMedium,
+                        maxLines = 1
+                    )
+                }
 
-            TextButton(
-                onClick = onNextPage,
-                enabled = currentPage < totalPages,
-                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp)
-            ) {
-                Text(text = "下页", style = MaterialTheme.typography.labelMedium)
-                Icon(
-                    imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
-                    contentDescription = null,
-                    modifier = Modifier.size(18.dp)
-                )
-            }
+                Surface(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(9.dp))
+                        .clickable(enabled = totalPages > 1) { showJumpDialog = true },
+                    color = c.surfaceAlt,
+                    shape = RoundedCornerShape(9.dp)
+                ) {
+                    Text(
+                        text = "$currentPage / $totalPages",
+                        color = c.textSecondary,
+                        style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
+                        maxLines = 1,
+                        modifier = Modifier.padding(horizontal = if (isCompact) 10.dp else 14.dp, vertical = 6.dp)
+                    )
+                }
 
-            if (trailingAction != null) {
-                Spacer(modifier = Modifier.weight(1f))
-                trailingAction()
-            } else {
-                Spacer(modifier = Modifier.weight(1f))
-                Text(
-                    text = if (totalPages > 1) "点击页码跳转" else "共 1 页",
-                    color = c.textMuted,
-                    style = MaterialTheme.typography.labelSmall,
-                    modifier = Modifier.padding(end = 6.dp)
-                )
+                TextButton(
+                    onClick = onNextPage,
+                    enabled = currentPage < totalPages,
+                    contentPadding = PaddingValues(horizontal = if (isCompact) 6.dp else 10.dp, vertical = 6.dp)
+                ) {
+                    Text(
+                        text = if (isCompact) "下" else "下页",
+                        style = MaterialTheme.typography.labelMedium,
+                        maxLines = 1
+                    )
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+                        contentDescription = null,
+                        modifier = Modifier.size(18.dp)
+                    )
+                }
+
+                if (trailingAction != null) {
+                    Spacer(modifier = Modifier.weight(1f))
+                    trailingAction()
+                } else if (!isCompact) {
+                    Spacer(modifier = Modifier.weight(1f))
+                    Text(
+                        text = if (totalPages > 1) "点击页码跳转" else "共 1 页",
+                        color = c.textMuted,
+                        style = MaterialTheme.typography.labelSmall,
+                        modifier = Modifier.padding(end = 6.dp)
+                    )
+                }
             }
         }
     }
@@ -432,7 +454,7 @@ fun PageJumpDialog(
         confirmButton = {
             Button(
                 onClick = { submit() },
-                colors = ButtonDefaults.buttonColors(containerColor = c.orange)
+                colors = ButtonDefaults.buttonColors(containerColor = c.action)
             ) {
                 Text("跳转")
             }
@@ -452,6 +474,7 @@ fun ScrollToTopPill(
     modifier: Modifier = Modifier
 ) {
     val c = MoeTheme.colors
+    val interaction = remember { MutableInteractionSource() }
     AnimatedVisibility(
         visible = visible,
         enter = fadeIn(tween(180)) + scaleIn(tween(180), initialScale = 0.85f),
@@ -460,12 +483,13 @@ fun ScrollToTopPill(
     ) {
         Surface(
             modifier = Modifier
-                .clip(RoundedCornerShape(999.dp))
-                .clickable(onClick = onClick),
+                .pressScale(interaction, targetScale = 0.93f)
+                .clip(RoundedCornerShape(9.dp))
+                .clickable(interactionSource = interaction, indication = null, onClick = onClick),
             color = c.surface.copy(alpha = 0.94f),
             border = BorderStroke(1.dp, c.border),
             shadowElevation = 4.dp,
-            shape = RoundedCornerShape(999.dp)
+            shape = RoundedCornerShape(9.dp)
         ) {
             Row(
                 modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
@@ -475,7 +499,7 @@ fun ScrollToTopPill(
                 Icon(
                     imageVector = Icons.Rounded.ArrowUpward,
                     contentDescription = "回到顶部",
-                    tint = c.orange,
+                    tint = c.action,
                     modifier = Modifier.size(16.dp)
                 )
                 Text(

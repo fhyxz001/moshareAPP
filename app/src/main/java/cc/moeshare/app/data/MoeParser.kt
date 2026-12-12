@@ -19,8 +19,9 @@ object MoeParser {
     private val WINDUID_REGEX = Regex("""var\s+winduid\s*=\s*['"]([^'"]*)['"]""")
     private val VERIFY_REGEX = Regex("""\bverifyhash\s*=\s*['"]([^'"]*)['"]""", RegexOption.IGNORE_CASE)
     private val TOTAL_PAGE_REGEX = Regex("""共\s*(\d+)\s*页""")
-    private val BUY_URL_REGEX = Regex("""(?:pw_ajax|job)\.php\?[^'"\s)]*action=buy[^'"\s)]*""")
-    private val PRICE_HINT_REGEX = Regex("""(?:售价|需要)[：:\s]*([0-9]+\s*[a-zA-Z\u4e00-\u9fa5]+)""")
+    private val SEARCH_COUNTS = Regex("""([\d,]+)\s*条回复\s*-\s*([\d,]+)\s*次浏览""")
+    private val BUY_URL_REGEX = Regex("""['"]((?:https://(?:www\.)?moeshare\.cc/|/)?(?:pw_ajax|job)\.php\?[^'"\s)]+)['"]""")
+    private val PRICE_HINT_REGEX = Regex("""(?:售[价價]|需要)[：:\s]*([0-9]+\s*(?:[国國][库庫][券卷]|[a-zA-Z\u4e00-\u9fa5]+))""")
     private val CDATA_REGEX = Regex("""<!\[CDATA\[(.*?)]]>""", RegexOption.DOT_MATCHES_ALL)
     private val PAN_URL_REGEX = Regex(
         """https?://(?:pan\.baidu\.com|pan\.quark\.cn|mega\.nz|115\.com|115cdn\.com|mypikpak\.com|www\.aliyundrive\.com|www\.alipan\.com|aliyundrive\.com|alipan\.com|drive\.uc\.cn|cloud\.189\.cn|www\.123pan\.com|123pan\.com|www\.123684\.com|123684\.com|www\.123865\.com|123865\.com|pan\.xunlei\.com|[a-z0-9-]*\.?lanzou[a-z]*\.com|terabox\.com|www\.terabox\.com|1024tera\.com|drive\.google\.com|1drv\.ms|onedrive\.live\.com|gofile\.io|pixeldrain\.com|www\.mediafire\.com)[^\s"'<>)\]}，。；：、（）【】\u4e00-\u9fa5]+""",
@@ -311,6 +312,23 @@ object MoeParser {
         val notice = detectNoticeMessage(doc)
         val rows = doc.select("#ajaxtable tr.tr3, table tr.tr3")
         val items = mutableListOf<ThreadItem>()
+        for (entry in doc.select(".dlA dl[id^=search_]")) {
+            val link = entry.selectFirst("dt a.tlink[href]") ?: continue
+            val href = link.attr("href")
+            val tid = extractTid(href) ?: continue
+            val title = link.text().trim()
+            if (title.isEmpty()) continue
+            val counts = SEARCH_COUNTS.find(entry.selectFirst(".num")?.text().orEmpty())?.groupValues
+            val author = entry.selectFirst(".author")
+            items += ThreadItem(
+                tid = tid, title = title, url = resolveUrl(href),
+                author = author?.selectFirst("a[href*=u/], a[href*=u.php]")?.text().orEmpty(),
+                boardName = author?.selectFirst("a[href*=thread-htm-fid], a[href*=fid=]")?.text().orEmpty(),
+                authorDate = author?.selectFirst("cite")?.text().orEmpty(),
+                replies = counts?.get(1).orEmpty(), views = counts?.get(2).orEmpty(),
+                hasImage = entry.selectFirst(".text")?.text()?.startsWith("img:", ignoreCase = true) == true
+            )
+        }
         for (tr in rows) {
             val link = tr.selectFirst("a.subject_t")
                 ?: tr.selectFirst(
@@ -352,7 +370,7 @@ object MoeParser {
         val (curPage, totalPages) = parsePagination(doc)
         val pageUrls = parsePageUrls(doc)
         return SearchResult(
-            items = items,
+            items = items.distinctBy { it.tid },
             currentPage = curPage,
             totalPages = totalPages,
             noticeMessage = if (items.isEmpty()) notice else null,
@@ -364,8 +382,10 @@ object MoeParser {
         val pagesDiv = doc.selectFirst("div.pages") ?: return emptyMap()
         val map = mutableMapOf<Int, String>()
         for (a in pagesDiv.select("a[href]")) {
-            val pageNum = a.text().trim().toIntOrNull() ?: continue
             val href = a.attr("href")
+            val pageNum = a.text().trim().toIntOrNull()
+                ?: Regex("""[?&]page=(\d+)""").find(href)?.groupValues?.get(1)?.toIntOrNull()
+                ?: continue
             if (href.isNotEmpty() && !href.startsWith("javascript:")) {
                 map[pageNum] = resolveUrl(href)
             }
@@ -446,6 +466,19 @@ object MoeParser {
 
     fun unescapeHtmlUrl(raw: String): String {
         return Parser.unescapeEntities(raw, false).trim()
+    }
+
+    fun isPurchaseUrl(raw: String, tid: String, pid: String): Boolean {
+        val url = raw.toHttpUrlOrNull() ?: return false
+        if (url.scheme != "https" || url.port != 443 || url.host !in setOf("moeshare.cc", "www.moeshare.cc")) return false
+        if (url.queryParameterValues("tid") != listOf(tid) || url.queryParameterValues("pid") != listOf(pid)) return false
+        val action = url.queryParameterValues("action")
+        val type = url.queryParameterValues("type")
+        return when (url.encodedPath) {
+            "/job.php" -> action == listOf("buytopic") && (type.isEmpty() || type == listOf("buy"))
+            "/pw_ajax.php" -> action == listOf("buy") && (type.isEmpty() || type == listOf("buy"))
+            else -> false
+        }
     }
 
     fun buildBuyUrl(baseAction: String, verifyHash: String, nowTime: Long = System.currentTimeMillis()): String {
@@ -547,33 +580,33 @@ object MoeParser {
                 }
             }
 
-            // Detect phpwind paywall / [sell] block
-            val payEl = contentCopy.selectFirst("a[href*=\"action=buy\"], [onclick*=\"action=buy\"], [onclick*=\"buy\"]")
-            val payQuote = contentCopy.select("blockquote, .blockquote, .quote, .tips").firstOrNull {
-                val t = it.text()
-                !t.contains("已购买") && !t.contains("已经购买") &&
-                    (t.contains("需要购买") || t.contains("购买后") || t.contains("当前售价"))
+            // phpwind renders the record link first and repeats the buy link in the placeholder.
+            val controls = contentCopy.select("a[href*=buy], [onclick*=buy]").mapNotNull { el ->
+                val raw = el.attr("href").takeUnless { it.isBlank() || it == "#" || it.startsWith("javascript:", true) }
+                    ?: BUY_URL_REGEX.find(el.attr("onclick"))?.groupValues?.get(1) ?: return@mapNotNull null
+                val url = resolveUrl(unescapeHtmlUrl(raw))
+                if (isPurchaseUrl(url, tid, pid)) el to url else null
             }
-            val rawPayUrl = (payEl?.let { el ->
-                val onclickAttr = el.attr("onclick")
-                val hrefAttr = el.attr("href").takeIf { !it.startsWith("javascript:", true) && it != "#" }.orEmpty()
-                BUY_URL_REGEX.find(onclickAttr)?.value
-                    ?: BUY_URL_REGEX.find(hrefAttr)?.value
-                    ?: BUY_URL_REGEX.find(unescapeHtmlUrl(el.outerHtml()))?.value
-            } ?: BUY_URL_REGEX.find(unescapeHtmlUrl(contentEl.html()))?.value)?.let { unescapeHtmlUrl(it) }
-
-            val hasPayWall = payEl != null || payQuote != null || rawPayUrl != null
-            val payHint = payQuote?.text()?.let { PRICE_HINT_REGEX.find(it)?.groupValues?.getOrNull(1) }.orEmpty()
-            val buyActionUrl = when {
-                rawPayUrl != null -> resolveUrl(rawPayUrl)
-                hasPayWall -> resolveUrl("job.php?action=buytopic&tid=$tid&pid=$pid&type=buy")
-                else -> null
+            val buyActionUrl = controls.firstOrNull()?.second
+            val prices = controls.flatMap { (el, _) ->
+                PRICE_HINT_REGEX.findAll(el.parent()?.text().orEmpty()).toList()
+            }
+            val salePrices = prices.filter { it.value.startsWith("售") }
+            val payHint = (salePrices.firstOrNull() ?: prices.firstOrNull())?.groupValues?.get(1).orEmpty()
+            val isFreePurchase = salePrices.isNotEmpty() && salePrices.all {
+                FREE_TREASURY_PRICE.matches(it.groupValues[1])
+            }
+            for ((el, _) in controls) {
+                val quote = el.closest("blockquote, .blockquote, .tips")
+                if (quote != null && quote.text().contains("购买后") && quote.select("a[href]").size <= 1) {
+                    quote.remove()
+                } else el.remove()
             }
 
             val attachLinks = floorEl.select("a[href*=\"job.php?action=download\"], a.down[href]")
             val resourceLinks = extractResourceLinks(contentCopy, attachLinks)
             val plainText = contentCopy.text().trim()
-            val segments = buildContentSegments(contentCopy, payQuote)
+            val segments = buildContentSegments(contentCopy)
 
             PostFloor(
                 pid = pid,
@@ -587,8 +620,9 @@ object MoeParser {
                 plainText = plainText,
                 images = images.distinct(),
                 resourceLinks = resourceLinks,
-                hasPayWall = hasPayWall,
+                hasPayWall = buyActionUrl != null,
                 payHint = payHint,
+                isFreePurchase = isFreePurchase,
                 buyActionUrl = buyActionUrl,
                 segments = segments
             )
@@ -610,10 +644,9 @@ object MoeParser {
         )
     }
 
-    private fun buildContentSegments(contentCopy: Element, payQuote: Element?): List<PostContentSegment> {
+    private fun buildContentSegments(contentCopy: Element): List<PostContentSegment> {
         val segments = mutableListOf<PostContentSegment>()
         val htmlBuf = StringBuilder()
-        val payQuoteText = payQuote?.text()?.trim()
 
         fun flushHtml() {
             val h = htmlBuf.toString().trim()
@@ -639,10 +672,6 @@ object MoeParser {
 
                     if (isQuoteEl) {
                         val qText = node.text().trim()
-                        val isPayQuote = payQuoteText != null && qText == payQuoteText
-                        if (isPayQuote) {
-                            return
-                        }
                         flushHtml()
                         if (qText.isNotEmpty()) {
                             segments.add(PostContentSegment.Quote(qText, isPaywallHint = false))
@@ -665,11 +694,28 @@ object MoeParser {
         return segments
     }
 
+    private val FREE_TREASURY_PRICE = Regex("""0[\s\u00a0]*[国國][库庫][券卷]""")
+
+    internal fun canConfirmFreePurchase(prompt: BuyResponse): Boolean {
+        val url = prompt.formAction.toHttpUrlOrNull() ?: return false
+        val priceKeys = setOf("price", "cost", "money", "amount", "fee", "sellprice")
+        if (prompt.formFields.any { (k, v) -> k.lowercase() in priceKeys && v != "0" } ||
+            url.queryParameterNames.any { k -> k.lowercase() in priceKeys && url.queryParameterValues(k).any { it != "0" } }) return false
+        val remaining = FREE_TREASURY_PRICE.replace(prompt.message, "")
+        // Accept a standard yes/no prompt or an explicit zero price, never a second amount.
+        if (remaining.any { it.isDigit() } || Regex("国库|國庫|[Mm][BDbd]|积分|金钱|余额|元").containsMatchIn(remaining)) return false
+        return remaining != prompt.message || Regex("""(?:确认|确定|是否)(?:要)?购买(?:此帖|本帖)?(?:隐藏)?(?:内容)?[？?。!！\s]*""").matches(remaining)
+    }
+
     private fun isBuySuccess(message: String) = message.equals("ok", ignoreCase = true) ||
+        message.equals("success", ignoreCase = true) ||
         listOf("购买成功", "成功购买", "已经购买", "已购买", "操作完成", "操作成功").any { it in message }
 
     fun parseBuyResponse(raw: String, fallbackAction: String): BuyResponse {
-        val inner = CDATA_REGEX.find(raw)?.groupValues?.getOrNull(1) ?: raw
+        val inner = CDATA_REGEX.find(raw)?.groupValues?.getOrNull(1) ?: run {
+            val ajax = if (raw.contains("<ajax>")) Jsoup.parse(raw, "", Parser.xmlParser()).selectFirst("ajax") else null
+            if (ajax != null && ajax.childrenSize() == 0) ajax.wholeText() else raw
+        }
         if (!inner.contains('<')) {
             val parts = inner.split('\t')
             val msg = parts.firstOrNull()?.trim().orEmpty()
@@ -690,9 +736,14 @@ object MoeParser {
             ?: doc.selectFirst("form:not([action]), form[action=''], form[action^=javascript:], form[action='#']")
         val control = (form ?: doc.body()).select("[onclick], a[href], form[onsubmit]").firstNotNullOfOrNull { el ->
             val script = el.attr("onsubmit").ifBlank { el.attr("onclick") }.ifBlank { el.attr("href") }
-            BUY_URL_REGEX.find(script)?.value?.let { url ->
-                resolveUrl(unescapeHtmlUrl(url)) to !script.contains("ajax.send", ignoreCase = true)
+            val url = BUY_URL_REGEX.find(script)?.groupValues?.get(1)
+                ?: el.attr("href").takeIf { it.contains("action=buy") } ?: return@firstNotNullOfOrNull null
+            val resolved = resolveUrl(unescapeHtmlUrl(url))
+            val parsed = resolved.toHttpUrlOrNull() ?: return@firstNotNullOfOrNull null
+            if (parsed.queryParameter("action") !in setOf("buytopic", "buy") || "record" in parsed.queryParameterValues("type")) {
+                return@firstNotNullOfOrNull null
             }
+            resolved to !script.contains("ajax.send", ignoreCase = true)
         }
         if (form != null || control != null) {
             val formUrl = form?.attr("action").orEmpty().trim()
@@ -702,7 +753,7 @@ object MoeParser {
                 else -> resolveUrl(unescapeHtmlUrl(formUrl))
             }
             val target = action.toHttpUrlOrNull()
-            if (target == null || target.scheme != "https" || target.host != "moeshare.cc" ||
+            if (target == null || target.scheme != "https" || target.port != 443 || target.host !in setOf("moeshare.cc", "www.moeshare.cc") ||
                 target.encodedPath !in setOf("/pw_ajax.php", "/job.php")) {
                 return BuyResponse(BuyStatus.ERROR, "无法识别购买地址，请前往原网页确认")
             }
@@ -718,11 +769,16 @@ object MoeParser {
             val original = fallbackAction.toHttpUrlOrNull()
             for (key in listOf("action", "tid", "pid")) {
                 val expected = original?.queryParameter(key) ?: continue
-                val supplied = listOfNotNull(target.queryParameter(key), fields[key])
-                if (key != "action" && supplied.any { it != expected }) {
+                val supplied = target.queryParameterValues(key) + listOfNotNull(fields[key])
+                if (supplied.any { it != expected }) {
                     return BuyResponse(BuyStatus.ERROR, "购买目标与当前楼层不一致，请刷新帖子")
                 }
                 if (supplied.isEmpty()) fields[key] = expected
+            }
+            val expectedAction = if (target.encodedPath == "/job.php") "buytopic" else "buy"
+            if ((fields["action"] ?: target.queryParameter("action")) != expectedAction ||
+                "record" in target.queryParameterValues("type") || fields["type"] == "record") {
+                return BuyResponse(BuyStatus.ERROR, "无法识别购买操作，请前往原网页确认")
             }
             val useGet = form?.attr("method")?.equals("get", true) ?: (control?.second == true)
             if (form != null && "step" !in fields && target.queryParameter("step") == null) fields["step"] = "2"

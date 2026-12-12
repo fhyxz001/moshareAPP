@@ -196,22 +196,25 @@ class MoeRepository(
         pid: String,
         page: Int,
         currentVerifyHash: String,
-        buyActionUrl: String?
+        buyActionUrl: String?,
+        freeOnly: Boolean = false
     ): PurchaseOutcome {
         var verify = currentVerifyHash.ifEmpty { cachedVerifyHash }
         var activeUrl = buyActionUrl
 
-        if (verify.isEmpty()) {
+        if (freeOnly || verify.isEmpty()) {
             val refreshed = refreshVerifyAndPost(tid, page, pid)
+            if (freeOnly && refreshed?.second?.isFreePurchase != true) {
+                return PurchaseOutcome.Error("售价已变化或无法确认免费，未提交购买，请查看刷新后的帖子。")
+            }
             if (refreshed != null) {
                 verify = refreshed.first
                 activeUrl = refreshed.second?.buyActionUrl ?: activeUrl
             }
         }
 
-        val baseAction = MoeParser.unescapeHtmlUrl(
-            activeUrl ?: "https://moeshare.cc/job.php?action=buytopic&tid=$tid&pid=$pid&page=$page&type=buy"
-        )
+        val baseAction = activeUrl?.takeIf { MoeParser.isPurchaseUrl(it, tid, pid) }
+            ?: return PurchaseOutcome.Error("未找到本楼层的购买入口，请刷新帖子")
         val buyUrl = MoeParser.buildBuyUrl(baseAction, verify, System.currentTimeMillis())
 
         var res = network.fetchHtml(buyUrl)
@@ -224,32 +227,19 @@ class MoeRepository(
         if (parsed.status == BuyStatus.ERROR && parsed.message.contains("非法请求")) {
             cache.invalidateThread(tid)
             val refreshed = refreshVerifyAndPost(tid, page, pid)
-            if (refreshed != null) {
-                verify = refreshed.first.ifEmpty { verify }
-                activeUrl = refreshed.second?.buyActionUrl ?: activeUrl
+            if (freeOnly && refreshed?.second?.isFreePurchase != true) {
+                return PurchaseOutcome.Error("无法确认当前售价为 0 国库券，已停止重试。")
             }
-            val freshBase = MoeParser.unescapeHtmlUrl(
-                activeUrl ?: "https://moeshare.cc/job.php?action=buytopic&tid=$tid&pid=$pid&page=$page&type=buy"
-            )
+            val freshBase = (refreshed?.second?.buyActionUrl ?: baseAction.takeIf {
+                refreshed?.second == null && !refreshed?.first.isNullOrBlank() && it.contains("/pw_ajax.php?")
+            })?.takeIf { MoeParser.isPurchaseUrl(it, tid, pid) }
+                ?: return PurchaseOutcome.Error("购买入口已变化，请刷新帖子确认")
+            verify = refreshed?.first.orEmpty().ifEmpty { verify }
             val freshUrl = MoeParser.buildBuyUrl(freshBase, verify, System.currentTimeMillis())
             res = network.fetchHtml(freshUrl)
             if (res.needsChallenge) return PurchaseOutcome.NeedsChallenge(threadUrl(tid, page))
             parsed = withContext(computeDispatcher) {
                 MoeParser.parseBuyResponse(res.html, freshBase)
-            }
-
-            if (parsed.status == BuyStatus.ERROR && parsed.message.contains("非法请求")) {
-                val postFields = buildMap {
-                    put("action", "buy")
-                    put("tid", tid)
-                    put("pid", pid)
-                    if (verify.isNotEmpty()) put("verify", verify)
-                }
-                res = network.postForm(freshBase, postFields)
-                if (res.needsChallenge) return PurchaseOutcome.NeedsChallenge(threadUrl(tid, page))
-                parsed = withContext(computeDispatcher) {
-                    MoeParser.parseBuyResponse(res.html, freshBase)
-                }
             }
         }
 
@@ -257,6 +247,9 @@ class MoeRepository(
             return PurchaseOutcome.Error(res.error ?: "购买请求失败")
         }
 
+        if (freeOnly && parsed.status == BuyStatus.NEEDS_CONFIRM && MoeParser.canConfirmFreePurchase(parsed)) {
+            return confirmPurchase(tid, parsed.formAction, parsed.formFields, verify, parsed.useGet)
+        }
         return when (parsed.status) {
             BuyStatus.SUCCESS -> {
                 cache.invalidateThread(tid)
@@ -295,7 +288,10 @@ class MoeRepository(
             mergedFields.forEach { (key, value) -> url.setQueryParameter(key, value) }
             network.fetchHtml(url.setQueryParameter("nowtime", System.currentTimeMillis().toString()).build().toString())
         } else {
-            network.postForm(cleanAction, mergedFields)
+            val submitUrl = if (cleanAction.toHttpUrl().encodedPath == "/job.php") {
+                MoeParser.buildBuyUrl(cleanAction, mergedFields["verify"].orEmpty())
+            } else cleanAction
+            network.postForm(submitUrl, mergedFields)
         }
         if (res.needsChallenge) return PurchaseOutcome.NeedsChallenge(cleanAction)
         if (res.html.isEmpty()) return PurchaseOutcome.Error(res.error ?: "购买确认失败")

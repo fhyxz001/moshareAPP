@@ -14,17 +14,19 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.GridItemSpan
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.itemsIndexed
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.lazy.staggeredgrid.LazyVerticalStaggeredGrid
 import androidx.compose.foundation.lazy.staggeredgrid.StaggeredGridCells
 import androidx.compose.foundation.lazy.staggeredgrid.StaggeredGridItemSpan
-import androidx.compose.foundation.lazy.staggeredgrid.items
+import androidx.compose.foundation.lazy.staggeredgrid.itemsIndexed as staggeredItemsIndexed
 import androidx.compose.foundation.lazy.staggeredgrid.rememberLazyStaggeredGridState
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Bolt
 import androidx.compose.material.icons.rounded.Public
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
@@ -50,14 +52,16 @@ import cc.moeshare.app.data.ThreadItem
 import cc.moeshare.app.data.ThreadViewMode
 import cc.moeshare.app.ui.components.BottomPagerBar
 import cc.moeshare.app.ui.components.NoticeCard
-import cc.moeshare.app.ui.components.ScrollToTopPill
 import cc.moeshare.app.ui.components.PinnedThreadsBanner
+import cc.moeshare.app.ui.components.ScrollToTopPill
 import cc.moeshare.app.ui.components.ThreadListCard
 import cc.moeshare.app.ui.components.ThreadListSkeleton
 import cc.moeshare.app.ui.components.ThreadWaterfallCard
 import cc.moeshare.app.ui.components.ThreadWaterfallSkeleton
 import cc.moeshare.app.ui.components.ViewModeToggleChip
 import cc.moeshare.app.ui.theme.MoeTheme
+import cc.moeshare.app.ui.theme.ScreenWidthClass
+import cc.moeshare.app.ui.theme.staggeredEntrance
 import cc.moeshare.app.ui.viewmodel.DiscoverViewModel
 import cc.moeshare.app.ui.viewmodel.FeedChannel
 import kotlinx.coroutines.launch
@@ -74,23 +78,23 @@ fun DiscoverScreen(
     val c = MoeTheme.colors
     val state by viewModel.uiState.collectAsState()
     val scope = rememberCoroutineScope()
-    val listState = rememberLazyListState()
-    val gridState = rememberLazyStaggeredGridState()
+    val gridListState = rememberLazyGridState()
+    val staggeredState = rememberLazyStaggeredGridState()
 
     val showScrollTop by remember(viewMode) {
         derivedStateOf {
             if (viewMode == ThreadViewMode.WATERFALL) {
-                gridState.firstVisibleItemIndex > 3
+                staggeredState.firstVisibleItemIndex > 3
             } else {
-                listState.firstVisibleItemIndex > 3
+                gridListState.firstVisibleItemIndex > 3
             }
         }
     }
 
     LaunchedEffect(state.channel, state.currentPage, state.items.firstOrNull()?.tid) {
         if (state.items.isNotEmpty()) {
-            listState.scrollToItem(0)
-            gridState.scrollToItem(0)
+            gridListState.scrollToItem(0)
+            staggeredState.scrollToItem(0)
         }
     }
 
@@ -105,16 +109,9 @@ fun DiscoverScreen(
                     modifier = Modifier
                         .statusBarsPadding()
                         .fillMaxWidth()
-                        .padding(horizontal = 14.dp, vertical = 10.dp),
+                        .padding(horizontal = 16.dp, vertical = 10.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Icon(
-                        imageVector = Icons.Rounded.Bolt,
-                        contentDescription = null,
-                        tint = c.orange,
-                        modifier = Modifier.size(22.dp)
-                    )
-                    Spacer(modifier = Modifier.width(8.dp))
                     Text(
                         text = "发现广场",
                         color = c.textPrimary,
@@ -139,9 +136,8 @@ fun DiscoverScreen(
                     }
                 }
 
-                // Channel Pills
                 LazyRow(
-                    contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp),
+                    contentPadding = PaddingValues(horizontal = 16.dp, vertical = 6.dp),
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     items(FeedChannel.entries) { ch ->
@@ -156,8 +152,8 @@ fun DiscoverScreen(
                                 )
                             },
                             colors = FilterChipDefaults.filterChipColors(
-                                selectedContainerColor = c.orangeSoft,
-                                selectedLabelColor = c.orange,
+                                selectedContainerColor = c.actionSoft,
+                                selectedLabelColor = c.action,
                                 containerColor = c.surfaceAlt,
                                 labelColor = c.textSecondary
                             ),
@@ -165,7 +161,7 @@ fun DiscoverScreen(
                                 enabled = true,
                                 selected = selected,
                                 borderColor = c.border,
-                                selectedBorderColor = c.orange.copy(alpha = 0.35f)
+                                selectedBorderColor = c.action.copy(alpha = 0.35f)
                             )
                         )
                     }
@@ -180,95 +176,90 @@ fun DiscoverScreen(
                 onRefresh = { viewModel.refresh() },
                 modifier = Modifier.fillMaxSize()
             ) {
-                when {
-                    state.isInitialLoading -> {
-                        if (viewMode == ThreadViewMode.WATERFALL) {
-                            ThreadWaterfallSkeleton()
-                        } else {
-                            ThreadListSkeleton()
-                        }
+                BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+                    val widthClass = ScreenWidthClass.fromWidth(maxWidth)
+                    val pad = widthClass.pagePadding
+                    val gap = widthClass.itemSpacing
+                    val (pinnedItems, regularItems) = remember(state.items) {
+                        state.items.partition { it.isAnnouncement || it.isSticky }
                     }
-                    state.items.isEmpty() && state.noticeMessage != null -> {
-                        Box(
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .padding(14.dp)
-                        ) {
-                            NoticeCard(
-                                message = state.noticeMessage ?: "",
-                                primaryButtonLabel = if (state.challengeUrl != null) "前往验证" else "网页登录 / 原网页",
-                                onPrimaryClick = {
-                                    onOpenWebClick(
-                                        state.challengeUrl ?: "https://moeshare.cc/login.php",
-                                        state.channel.label
-                                    )
-                                },
-                                onRetryClick = { viewModel.refresh() }
-                            )
-                        }
-                    }
-                    viewMode == ThreadViewMode.WATERFALL -> {
-                        val pinnedItems = remember(state.items) { state.items.filter { it.isAnnouncement || it.isSticky } }
-                        val regularItems = remember(state.items) { state.items.filterNot { it.isAnnouncement || it.isSticky } }
-                        BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
-                            val cols = when {
-                                maxWidth >= 960.dp -> 4
-                                maxWidth >= 600.dp -> 3
-                                else -> 2
+
+                    when {
+                        state.isInitialLoading -> {
+                            if (viewMode == ThreadViewMode.WATERFALL) {
+                                ThreadWaterfallSkeleton()
+                            } else {
+                                ThreadListSkeleton()
                             }
+                        }
+                        state.items.isEmpty() && state.noticeMessage != null -> {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .padding(pad)
+                            ) {
+                                NoticeCard(
+                                    message = state.noticeMessage ?: "",
+                                    primaryButtonLabel = if (state.challengeUrl != null) "前往验证" else "网页登录 / 原网页",
+                                    onPrimaryClick = {
+                                        onOpenWebClick(
+                                            state.challengeUrl ?: "https://moeshare.cc/login.php",
+                                            state.channel.label
+                                        )
+                                    },
+                                    onRetryClick = { viewModel.refresh() }
+                                )
+                            }
+                        }
+                        viewMode == ThreadViewMode.WATERFALL -> {
+                            val cols = widthClass.waterfallColumns(maxWidth)
                             LazyVerticalStaggeredGrid(
-                                state = gridState,
+                                state = staggeredState,
                                 columns = StaggeredGridCells.Fixed(cols),
-                                contentPadding = PaddingValues(10.dp),
-                                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                verticalItemSpacing = 8.dp,
+                                contentPadding = PaddingValues(pad),
+                                horizontalArrangement = Arrangement.spacedBy(gap),
+                                verticalItemSpacing = gap,
                                 modifier = Modifier.fillMaxSize()
                             ) {
                                 if (pinnedItems.isNotEmpty()) {
                                     item(key = "pinned_banner", span = StaggeredGridItemSpan.FullLine) {
-                                        PinnedThreadsBanner(
-                                            pinnedItems = pinnedItems,
-                                            onItemClick = onThreadClick
-                                        )
+                                        PinnedThreadsBanner(pinnedItems = pinnedItems, onItemClick = onThreadClick)
                                     }
                                 }
-                                items(regularItems, key = { it.tid }) { item ->
+                                staggeredItemsIndexed(regularItems, key = { _, it -> it.tid }) { idx, item ->
                                     ThreadWaterfallCard(
                                         item = item,
                                         coverImages = state.coverMap[item.tid] ?: item.previewImages,
                                         coverChecked = state.checkedTids.contains(item.tid),
                                         onRequestCover = viewModel::requestCover,
-                                        onClick = { onThreadClick(item) }
+                                        onClick = { onThreadClick(item) },
+                                        modifier = Modifier.staggeredEntrance(item.tid, idx)
                                     )
                                 }
                             }
                         }
-                    }
-                    else -> {
-                        val pinnedItems = remember(state.items) { state.items.filter { it.isAnnouncement || it.isSticky } }
-                        val regularItems = remember(state.items) { state.items.filterNot { it.isAnnouncement || it.isSticky } }
-                        LazyColumn(
-                            state = listState,
-                            contentPadding = PaddingValues(12.dp),
-                            verticalArrangement = Arrangement.spacedBy(10.dp),
-                            modifier = Modifier.fillMaxSize()
-                        ) {
-                            if (pinnedItems.isNotEmpty()) {
-                                item(key = "pinned_banner") {
-                                    PinnedThreadsBanner(
-                                        pinnedItems = pinnedItems,
-                                        onItemClick = onThreadClick
+                        else -> {
+                            val cols = widthClass.threadListColumns(maxWidth)
+                            LazyVerticalGrid(
+                                state = gridListState,
+                                columns = GridCells.Fixed(cols),
+                                contentPadding = PaddingValues(pad),
+                                horizontalArrangement = Arrangement.spacedBy(gap),
+                                verticalArrangement = Arrangement.spacedBy(gap),
+                                modifier = Modifier.fillMaxSize()
+                            ) {
+                                if (pinnedItems.isNotEmpty()) {
+                                    item(key = "pinned_banner", span = { GridItemSpan(maxLineSpan) }) {
+                                        PinnedThreadsBanner(pinnedItems = pinnedItems, onItemClick = onThreadClick)
+                                    }
+                                }
+                                itemsIndexed(regularItems, key = { _, it -> it.tid }) { idx, item ->
+                                    ThreadListCard(
+                                        item = item,
+                                        onClick = { onThreadClick(item) },
+                                        modifier = Modifier.staggeredEntrance(item.tid, idx)
                                     )
                                 }
-                            }
-                            items(regularItems, key = { it.tid }) { item ->
-                                ThreadListCard(
-                                    item = item,
-                                    coverImages = state.coverMap[item.tid] ?: item.previewImages,
-                                    coverChecked = state.checkedTids.contains(item.tid),
-                                    onRequestCover = viewModel::requestCover,
-                                    onClick = { onThreadClick(item) }
-                                )
                             }
                         }
                     }
@@ -280,9 +271,9 @@ fun DiscoverScreen(
                 onClick = {
                     scope.launch {
                         if (viewMode == ThreadViewMode.WATERFALL) {
-                            gridState.animateScrollToItem(0)
+                            staggeredState.animateScrollToItem(0)
                         } else {
-                            listState.animateScrollToItem(0)
+                            gridListState.animateScrollToItem(0)
                         }
                     }
                 },

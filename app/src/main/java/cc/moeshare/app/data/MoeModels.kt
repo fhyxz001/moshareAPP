@@ -158,7 +158,8 @@ data class PostFloor(
     val hasPayWall: Boolean = false,
     val payHint: String = "",
     val buyActionUrl: String? = null,
-    val segments: List<PostContentSegment> = emptyList()
+    val segments: List<PostContentSegment> = emptyList(),
+    val isFreePurchase: Boolean = false
 )
 
 @Immutable

@@ -2,23 +2,25 @@ package cc.moeshare.app.ui.screens
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
@@ -45,12 +47,15 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import cc.moeshare.app.data.AppPreferences
 import cc.moeshare.app.data.SavedThreadEntry
-import cc.moeshare.app.ui.components.MoePillBadge
 import cc.moeshare.app.ui.theme.MoeTheme
+import cc.moeshare.app.ui.theme.ScreenWidthClass
+import cc.moeshare.app.ui.theme.pressScale
+import cc.moeshare.app.ui.theme.staggeredEntrance
 import coil.compose.AsyncImage
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -70,102 +75,128 @@ fun SavedThreadsScreen(
 
     val currentList = if (selectedTab == 0) bookmarks else history
 
-    Column(
+    BoxWithConstraints(
         modifier = Modifier
             .fillMaxSize()
             .background(c.bg)
     ) {
-        Surface(color = c.header) {
-            Column {
-                Row(
-                    modifier = Modifier
-                        .statusBarsPadding()
-                        .fillMaxWidth()
-                        .padding(horizontal = 6.dp, vertical = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    IconButton(onClick = onBackClick) {
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
-                            contentDescription = "返回",
-                            tint = c.textPrimary
-                        )
-                    }
-                    Text(
-                        text = "我的足迹与收藏",
-                        color = c.textPrimary,
-                        style = MaterialTheme.typography.titleMedium,
-                        modifier = Modifier.weight(1f)
-                    )
-                    if (selectedTab == 1 && history.isNotEmpty()) {
-                        TextButton(onClick = prefs::clearReadingHistory) {
+        val widthClass = ScreenWidthClass.fromWidth(maxWidth)
+        val isCompact = widthClass.isCompact
+        val pagePadding = widthClass.pagePadding
+        val itemSpacing = widthClass.itemSpacing
+        val gridCols = widthClass.threadListColumns(maxWidth)
+
+        Column(modifier = Modifier.fillMaxSize()) {
+            Surface(color = c.header) {
+                Column {
+                    Row(
+                        modifier = Modifier
+                            .statusBarsPadding()
+                            .fillMaxWidth()
+                            .padding(horizontal = if (isCompact) 2.dp else 6.dp, vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        IconButton(onClick = onBackClick) {
                             Icon(
-                                imageVector = Icons.Rounded.DeleteSweep,
-                                contentDescription = null,
-                                tint = c.textSecondary,
-                                modifier = Modifier.size(18.dp)
+                                imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
+                                contentDescription = "返回",
+                                tint = c.textPrimary
                             )
-                            Spacer(modifier = Modifier.width(4.dp))
-                            Text("清空历史", color = c.textSecondary, style = MaterialTheme.typography.labelMedium)
+                        }
+                        Text(
+                            text = "我的书架",
+                            color = c.textPrimary,
+                            style = MaterialTheme.typography.titleLarge,
+                            modifier = Modifier.weight(1f)
+                        )
+                        if (selectedTab == 1 && history.isNotEmpty()) {
+                            TextButton(onClick = prefs::clearReadingHistory) {
+                                Icon(
+                                    imageVector = Icons.Rounded.DeleteSweep,
+                                    contentDescription = null,
+                                    tint = c.textSecondary,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                                Spacer(modifier = Modifier.width(4.dp))
+                                Text("清空历史", color = c.textSecondary, style = MaterialTheme.typography.labelMedium)
+                            }
                         }
                     }
-                }
 
-                TabRow(
-                    selectedTabIndex = selectedTab,
-                    containerColor = c.header,
-                    contentColor = c.orange,
-                    indicator = { tabPositions ->
-                        TabRowDefaults.SecondaryIndicator(
-                            modifier = Modifier.tabIndicatorOffset(tabPositions[selectedTab]),
-                            color = c.orange
+                    TabRow(
+                        selectedTabIndex = selectedTab,
+                        containerColor = c.header,
+                        contentColor = c.action,
+                        indicator = { tabPositions ->
+                            TabRowDefaults.SecondaryIndicator(
+                                modifier = Modifier.tabIndicatorOffset(tabPositions[selectedTab]),
+                                color = c.accent
+                            )
+                        }
+                    ) {
+                        Tab(
+                            unselectedContentColor = c.textMuted,
+                            selected = selectedTab == 0,
+                            onClick = { selectedTab = 0 },
+                            text = { Text("收藏 (${bookmarks.size})") }
+                        )
+                        Tab(
+                            unselectedContentColor = c.textMuted,
+                            selected = selectedTab == 1,
+                            onClick = { selectedTab = 1 },
+                            text = { Text("历史 (${history.size})") }
                         )
                     }
+                    HorizontalDivider(color = c.border)
+                }
+            }
+
+            if (currentList.isEmpty()) {
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxWidth()
+                        .navigationBarsPadding()
+                        .padding(horizontal = 24.dp),
+                    contentAlignment = Alignment.Center
                 ) {
-                    Tab(
-                        selected = selectedTab == 0,
-                        onClick = { selectedTab = 0 },
-                        text = { Text("收藏 (${bookmarks.size})") }
-                    )
-                    Tab(
-                        selected = selectedTab == 1,
-                        onClick = { selectedTab = 1 },
-                        text = { Text("历史 (${history.size})") }
+                    Text(
+                        text = if (selectedTab == 0) "暂无收藏的帖子，在帖子详情页右上角可点击收藏" else "暂无阅读历史记录",
+                        color = c.textMuted,
+                        style = MaterialTheme.typography.bodyMedium,
+                        textAlign = TextAlign.Center
                     )
                 }
-                HorizontalDivider(color = c.border)
-            }
-        }
-
-        if (currentList.isEmpty()) {
-            Box(
-                modifier = Modifier
-                    .weight(1f)
-                    .fillMaxWidth()
-                    .navigationBarsPadding(),
-                contentAlignment = Alignment.Center
-            ) {
-                Text(
-                    text = if (selectedTab == 0) "暂无收藏的帖子，在帖子详情页右上角可点击收藏" else "暂无阅读历史记录",
-                    color = c.textMuted,
-                    style = MaterialTheme.typography.bodyMedium
-                )
-            }
-        } else {
-            LazyColumn(
-                contentPadding = PaddingValues(14.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp),
-                modifier = Modifier
-                    .weight(1f)
-                    .navigationBarsPadding()
-            ) {
-                items(currentList, key = { "${selectedTab}_${it.tid}" }) { entry ->
-                    SavedThreadRow(
-                        entry = entry,
-                        showRemoveBookmark = selectedTab == 0,
-                        onRemoveBookmark = { prefs.removeBookmark(entry.tid) },
-                        onClick = { onThreadClick(entry.tid, entry.title) }
-                    )
+            } else {
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxWidth()
+                        .navigationBarsPadding(),
+                    contentAlignment = Alignment.TopCenter
+                ) {
+                    LazyVerticalGrid(
+                        columns = GridCells.Fixed(gridCols),
+                        contentPadding = PaddingValues(pagePadding),
+                        horizontalArrangement = Arrangement.spacedBy(itemSpacing),
+                        verticalArrangement = Arrangement.spacedBy(itemSpacing),
+                        modifier = Modifier
+                            .widthIn(max = if (gridCols == 1) 760.dp else 1080.dp)
+                            .fillMaxSize()
+                    ) {
+                        itemsIndexed(currentList, key = { _, e -> "${selectedTab}_${e.tid}" }) { idx, entry ->
+                            SavedThreadRow(
+                                entry = entry,
+                                showRemoveBookmark = selectedTab == 0,
+                                onRemoveBookmark = { prefs.removeBookmark(entry.tid) },
+                                onClick = { onThreadClick(entry.tid, entry.title) },
+                                modifier = Modifier.staggeredEntrance(
+                                    key = "${selectedTab}_${entry.tid}",
+                                    index = idx
+                                )
+                            )
+                        }
+                    }
                 }
             }
         }
@@ -177,7 +208,8 @@ private fun SavedThreadRow(
     entry: SavedThreadEntry,
     showRemoveBookmark: Boolean,
     onRemoveBookmark: () -> Unit,
-    onClick: () -> Unit
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
 ) {
     val c = MoeTheme.colors
     val dateStr = remember(entry.savedAtMillis) {
@@ -185,14 +217,16 @@ private fun SavedThreadRow(
             SimpleDateFormat("MM-dd HH:mm", Locale.getDefault()).format(Date(entry.savedAtMillis))
         }
     }
+    val interactionSource = remember { MutableInteractionSource() }
 
     Surface(
-        modifier = Modifier
+        onClick = onClick,
+        interactionSource = interactionSource,
+        modifier = modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(16.dp))
-            .clickable(onClick = onClick),
+            .pressScale(interactionSource, 0.975f),
         color = c.surface,
-        shape = RoundedCornerShape(16.dp),
+        shape = RoundedCornerShape(12.dp),
         border = BorderStroke(1.dp, c.border)
     ) {
         Row(
@@ -205,8 +239,8 @@ private fun SavedThreadRow(
                     contentDescription = entry.title,
                     contentScale = ContentScale.Crop,
                     modifier = Modifier
-                        .size(width = 58.dp, height = 74.dp)
-                        .clip(RoundedCornerShape(10.dp))
+                        .size(width = 64.dp, height = 88.dp)
+                        .clip(RoundedCornerShape(5.dp))
                         .background(c.surfaceAlt)
                 )
                 Spacer(modifier = Modifier.width(12.dp))
@@ -217,12 +251,12 @@ private fun SavedThreadRow(
                 verticalArrangement = Arrangement.spacedBy(5.dp)
             ) {
                 if (entry.boardName.isNotEmpty()) {
-                    MoePillBadge(entry.boardName, c.tealSoft, c.teal)
+                    Text(entry.boardName, color = c.teal, style = MaterialTheme.typography.labelMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
                 Text(
                     text = entry.title,
                     color = c.textPrimary,
-                    style = MaterialTheme.typography.titleSmall,
+                    style = MaterialTheme.typography.titleMedium,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis
                 )
@@ -235,7 +269,7 @@ private fun SavedThreadRow(
                         }
                     }.ifEmpty { "TID #${entry.tid}" },
                     color = c.textMuted,
-                    style = MaterialTheme.typography.labelSmall
+                    style = MaterialTheme.typography.bodySmall
                 )
             }
 

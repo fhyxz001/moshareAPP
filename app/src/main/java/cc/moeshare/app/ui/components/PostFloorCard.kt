@@ -73,7 +73,6 @@ import cc.moeshare.app.R
 import cc.moeshare.app.data.PostContentSegment
 import cc.moeshare.app.data.PostFloor
 import cc.moeshare.app.data.ResourceLink
-import cc.moeshare.app.data.ResourceType
 import cc.moeshare.app.ui.theme.MoeTheme
 import coil.compose.AsyncImage
 import coil.compose.SubcomposeAsyncImage
@@ -97,8 +96,9 @@ fun PostFloorCard(
     Surface(
         modifier = modifier.fillMaxWidth(),
         color = c.surface,
-        shape = RoundedCornerShape(18.dp),
-        border = BorderStroke(1.dp, if (isOp) c.orange.copy(alpha = 0.28f) else c.border)
+        shape = RoundedCornerShape(12.dp),
+        border = BorderStroke(1.dp, c.border),
+        shadowElevation = if (isOp) 1.dp else 0.dp
     ) {
         Column(modifier = Modifier.padding(16.dp)) {
             // Author Header
@@ -130,6 +130,7 @@ fun PostFloorCard(
                     ) {
                         Text(
                             text = post.author,
+                            modifier = Modifier.weight(1f, fill = false),
                             color = c.textPrimary,
                             style = MaterialTheme.typography.titleSmall,
                             maxLines = 1,
@@ -138,8 +139,8 @@ fun PostFloorCard(
                         if (post.level.isNotEmpty()) {
                             MoePillBadge(
                                 text = post.level,
-                                containerColor = c.tealSoft,
-                                contentColor = c.teal
+                                containerColor = c.surfaceAlt,
+                                contentColor = c.textSecondary
                             )
                         }
                     }
@@ -148,7 +149,7 @@ fun PostFloorCard(
                         Text(
                             text = post.postTime,
                             color = c.textMuted,
-                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Normal)
+                            style = MaterialTheme.typography.bodySmall
                         )
                     }
                 }
@@ -159,32 +160,26 @@ fun PostFloorCard(
                             copyToClipboard(ctx, post.plainText)
                             Toast.makeText(ctx, "已复制楼层文本", Toast.LENGTH_SHORT).show()
                         },
-                        modifier = Modifier.size(30.dp)
+                        modifier = Modifier.size(40.dp)
                     ) {
                         Icon(
                             imageVector = Icons.Rounded.ContentCopy,
                             contentDescription = "复制正文",
-                            tint = c.textMuted,
-                            modifier = Modifier.size(15.dp)
+                            tint = c.textSecondary,
+                            modifier = Modifier.size(17.dp)
                         )
                     }
                 }
 
-                TextButton(
+                IconButton(
                     onClick = { onQuoteReplyClick(post) },
-                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp)
+                    modifier = Modifier.size(40.dp)
                 ) {
                     Icon(
                         imageVector = Icons.AutoMirrored.Rounded.Reply,
                         contentDescription = "引用回复",
-                        tint = c.textMuted,
-                        modifier = Modifier.size(16.dp)
-                    )
-                    Spacer(modifier = Modifier.width(3.dp))
-                    Text(
-                        text = "引用",
-                        color = c.textSecondary,
-                        style = MaterialTheme.typography.labelSmall
+                        tint = c.textSecondary,
+                        modifier = Modifier.size(20.dp)
                     )
                 }
 
@@ -192,15 +187,10 @@ fun PostFloorCard(
 
                 MoePillBadge(
                     text = post.floorLabel,
-                    containerColor = if (isOp) c.orangeSoft else c.surfaceAlt,
-                    contentColor = if (isOp) c.orange else c.textSecondary
+                    containerColor = if (isOp) c.actionSoft else c.surfaceAlt,
+                    contentColor = if (isOp) c.action else c.textSecondary
                 )
             }
-
-            HorizontalDivider(
-                modifier = Modifier.padding(vertical = 12.dp),
-                color = c.border
-            )
 
             // Structured Content Segments
             val segments = remember(post.pid, post.segments, post.contentHtml) {
@@ -213,8 +203,9 @@ fun PostFloorCard(
                 }
             }
 
+            if (segments.isNotEmpty()) Spacer(modifier = Modifier.height(14.dp))
             SelectionContainer {
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
                     for (seg in segments) {
                         when (seg) {
                             is PostContentSegment.Quote -> {
@@ -226,46 +217,38 @@ fun PostFloorCard(
                                     Row(
                                         modifier = Modifier
                                             .height(IntrinsicSize.Min)
-                                            .padding(10.dp)
+                                            .padding(12.dp)
                                     ) {
                                         Box(
                                             modifier = Modifier
                                                 .width(3.dp)
                                                 .fillMaxHeight()
                                                 .clip(RoundedCornerShape(999.dp))
-                                                .background(c.teal)
+                                                .background(if (seg.isPaywallHint) c.accent else c.border)
                                         )
                                         Spacer(modifier = Modifier.width(10.dp))
                                         Text(
                                             text = seg.text,
                                             color = c.textSecondary,
-                                            style = MaterialTheme.typography.bodySmall.copy(lineHeight = 19.sp),
+                                            style = MaterialTheme.typography.bodyMedium.copy(lineHeight = 22.sp),
                                             modifier = Modifier.weight(1f)
                                         )
                                     }
                                 }
                             }
                             is PostContentSegment.HtmlText -> {
-                                val annotated = remember(seg.html, c.link, c.orange) {
+                                val annotated = remember(seg.html, c.link) {
                                     htmlToAnnotatedString(
                                         html = seg.html,
                                         linkColor = c.link,
-                                        onUrlTap = { url ->
-                                            if (url.contains("action=buy", ignoreCase = true) ||
-                                                url.contains("pw_ajax.php", ignoreCase = true)
-                                            ) {
-                                                onBuyClick(post)
-                                            } else {
-                                                onLinkClick(url)
-                                            }
-                                        }
+                                        onUrlTap = onLinkClick
                                     )
                                 }
                                 if (annotated.isNotEmpty()) {
                                     Text(
                                         text = annotated,
                                         color = c.textPrimary,
-                                        style = MaterialTheme.typography.bodyLarge
+                                        style = MaterialTheme.typography.bodyLarge.copy(fontSize = 16.sp, lineHeight = 27.sp)
                                     )
                                 }
                             }
@@ -280,9 +263,9 @@ fun PostFloorCard(
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     if (post.images.size > 1) {
                         Text(
-                            text = "附图预览 · 共 ${post.images.size} 张（点击可缩放翻页）",
+                            text = "附图 ${post.images.size} 张 · 点按查看大图",
                             color = c.textMuted,
-                            style = MaterialTheme.typography.labelSmall
+                            style = MaterialTheme.typography.bodySmall
                         )
                     }
                     post.images.take(16).forEachIndexed { idx, imgUrl ->
@@ -326,9 +309,9 @@ fun PostFloorCard(
             if (post.hasPayWall) {
                 Spacer(modifier = Modifier.height(14.dp))
                 Surface(
-                    color = c.orangeSoft,
-                    shape = RoundedCornerShape(14.dp),
-                    border = BorderStroke(1.dp, c.orange.copy(alpha = 0.35f)),
+                    color = c.surfaceAlt,
+                    shape = RoundedCornerShape(10.dp),
+                    border = BorderStroke(1.dp, c.border),
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Column(
@@ -342,14 +325,16 @@ fun PostFloorCard(
                             Icon(
                                 imageVector = Icons.Rounded.LockOpen,
                                 contentDescription = null,
-                                tint = c.orange,
+                                tint = c.accent,
                                 modifier = Modifier.size(18.dp)
                             )
                             Text(
-                                text = if (post.payHint.isNotEmpty()) {
-                                    "本楼层包含付费隐藏资源 · 售价 ${post.payHint}"
+                                text = if (post.isFreePurchase) {
+                                    "隐藏资源 · 0 国库券"
+                                } else if (post.payHint.isNotEmpty()) {
+                                    "隐藏资源 · 售价 ${post.payHint}"
                                 } else {
-                                    "本楼层包含隐藏资源，购买后即可查看链接"
+                                    "购买后可查看资源链接"
                                 },
                                 color = c.textPrimary,
                                 style = MaterialTheme.typography.titleSmall
@@ -359,23 +344,23 @@ fun PostFloorCard(
                             onClick = { onBuyClick(post) },
                             enabled = !isPurchasing,
                             colors = ButtonDefaults.buttonColors(
-                                containerColor = c.orange,
-                                contentColor = Color.White
+                                containerColor = c.action,
+                                contentColor = MaterialTheme.colorScheme.onPrimary
                             ),
                             shape = RoundedCornerShape(10.dp),
                             modifier = Modifier.fillMaxWidth()
                         ) {
                             if (isPurchasing) {
                                 CircularProgressIndicator(
-                                    color = Color.White,
+                                    color = c.action,
                                     strokeWidth = 2.dp,
                                     modifier = Modifier.size(16.dp)
                                 )
                                 Spacer(modifier = Modifier.width(8.dp))
-                                Text("正在解锁...")
+                                Text("正在解锁…")
                             } else {
                                 Text(
-                                    text = if (post.payHint.isNotEmpty()) "立即购买解锁 (${post.payHint})" else "购买并解锁下载链接",
+                                    text = if (post.isFreePurchase) "免费解锁" else "购买并解锁",
                                     fontWeight = FontWeight.SemiBold
                                 )
                             }
@@ -395,9 +380,9 @@ private fun ResourceVaultSection(
 ) {
     val c = MoeTheme.colors
     Surface(
-        color = c.tealSoft.copy(alpha = 0.72f),
-        shape = RoundedCornerShape(14.dp),
-        border = BorderStroke(1.dp, c.teal.copy(alpha = 0.28f)),
+        color = c.surfaceAlt,
+        shape = RoundedCornerShape(10.dp),
+        border = BorderStroke(1.dp, c.border),
         modifier = Modifier.fillMaxWidth()
     ) {
         Column(
@@ -405,19 +390,20 @@ private fun ResourceVaultSection(
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             Row(
+                modifier = Modifier.heightIn(min = 32.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(6.dp)
             ) {
                 Icon(
                     imageVector = Icons.Rounded.CloudDownload,
                     contentDescription = null,
-                    tint = c.teal,
-                    modifier = Modifier.size(16.dp)
+                    tint = c.action,
+                    modifier = Modifier.size(19.dp)
                 )
                 Text(
-                    text = "已识别资源链接（共 ${links.size} 个）",
-                    color = c.teal,
-                    style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                    text = "资源链接 · ${links.size}",
+                    color = c.textPrimary,
+                    style = MaterialTheme.typography.titleSmall,
                     modifier = Modifier.weight(1f)
                 )
                 val shareableLinks = links.filter { !it.isForumAttachment }
@@ -425,97 +411,32 @@ private fun ResourceVaultSection(
                     TextButton(
                         onClick = {
                             val allText = shareableLinks.joinToString("\n") { res ->
-                                buildString {
-                                    append("${res.label}: ${res.url}")
-                                    if (res.code.isNotEmpty()) append(" 提取码: ${res.code}")
-                                    if (res.extractPassword.isNotEmpty()) append(" 解压密码: ${res.extractPassword}")
-                                }
+                                "${res.label}: ${res.copyText()}"
                             }
                             onCopy("全部 ${shareableLinks.size} 个链接", allText)
                         },
                         contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp)
                     ) {
-                        Text("复制全部", color = c.teal, style = MaterialTheme.typography.labelSmall)
+                        Text("复制全部", color = c.action, style = MaterialTheme.typography.labelMedium)
                     }
                 }
             }
 
             for (res in links) {
-                val badgeColor = resourceAccentColor(res.type, c.teal, c.orange)
-                Surface(
-                    color = c.surface,
-                    shape = RoundedCornerShape(12.dp),
-                    border = BorderStroke(1.dp, c.border),
-                    modifier = Modifier.fillMaxWidth()
+                HorizontalDivider(color = c.border)
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
-                    Column(
-                        modifier = Modifier.padding(10.dp),
-                        verticalArrangement = Arrangement.spacedBy(6.dp)
-                    ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Surface(
-                                color = badgeColor.copy(alpha = 0.14f),
-                                shape = RoundedCornerShape(6.dp)
-                            ) {
-                                Row(
-                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(4.dp)
-                                ) {
-                                    Icon(
-                                        imageVector = if (res.isForumAttachment) Icons.Rounded.Download else Icons.Rounded.Link,
-                                        contentDescription = null,
-                                        tint = badgeColor,
-                                        modifier = Modifier.size(13.dp)
-                                    )
-                                    Text(
-                                        text = res.label,
-                                        color = badgeColor,
-                                        style = MaterialTheme.typography.labelSmall
-                                    )
-                                }
-                            }
-
-                            Spacer(modifier = Modifier.weight(1f))
-
-                            if (!res.isForumAttachment) {
-                                TextButton(
-                                    onClick = {
-                                        val payload = buildString {
-                                            append(res.url)
-                                            if (res.code.isNotEmpty()) append(" 提取码: ${res.code}")
-                                            if (res.extractPassword.isNotEmpty()) append(" 解压密码: ${res.extractPassword}")
-                                        }
-                                        onCopy("${res.label}链接", payload)
-                                    },
-                                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp)
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Rounded.ContentCopy,
-                                        contentDescription = null,
-                                        tint = c.teal,
-                                        modifier = Modifier.size(14.dp)
-                                    )
-                                    Spacer(modifier = Modifier.width(4.dp))
-                                    Text("复制", color = c.teal, style = MaterialTheme.typography.labelSmall)
-                                }
-                            }
-
-                            IconButton(
-                                onClick = { onOpen(res) },
-                                modifier = Modifier.size(30.dp)
-                            ) {
-                                Icon(
-                                    imageVector = Icons.AutoMirrored.Rounded.OpenInNew,
-                                    contentDescription = "打开链接",
-                                    tint = c.textSecondary,
-                                    modifier = Modifier.size(16.dp)
-                                )
-                            }
-                        }
-
+                    Icon(
+                        imageVector = if (res.isForumAttachment) Icons.Rounded.Download else Icons.Rounded.Link,
+                        contentDescription = null,
+                        tint = c.textSecondary,
+                        modifier = Modifier.size(17.dp)
+                    )
+                    Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                        Text(res.label, color = c.textPrimary, style = MaterialTheme.typography.titleSmall)
                         Text(
                             text = res.url,
                             color = c.textSecondary,
@@ -523,66 +444,69 @@ private fun ResourceVaultSection(
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
-
-                        if (res.code.isNotEmpty() || res.extractPassword.isNotEmpty()) {
-                            Row(
-                                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                if (res.code.isNotEmpty()) {
-                                    Surface(
-                                        color = c.surfaceAlt,
-                                        shape = RoundedCornerShape(6.dp),
-                                        modifier = Modifier
-                                            .clip(RoundedCornerShape(6.dp))
-                                            .clickable { onCopy("提取码 ${res.code}", res.code) }
-                                    ) {
-                                        Text(
-                                            text = "提取码: ${res.code} (点击复制)",
-                                            color = c.textPrimary,
-                                            style = MaterialTheme.typography.labelSmall,
-                                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
-                                        )
-                                    }
-                                }
-                                if (res.extractPassword.isNotEmpty()) {
-                                    Surface(
-                                        color = c.orangeSoft,
-                                        shape = RoundedCornerShape(6.dp),
-                                        modifier = Modifier
-                                            .clip(RoundedCornerShape(6.dp))
-                                            .clickable { onCopy("解压密码", res.extractPassword) }
-                                    ) {
-                                        Text(
-                                            text = "解压密码: ${res.extractPassword}",
-                                            color = c.orange,
-                                            style = MaterialTheme.typography.labelSmall,
-                                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
-                                        )
-                                    }
-                                }
-                            }
+                    }
+                    if (!res.isForumAttachment) {
+                        IconButton(
+                            onClick = { onCopy("${res.label}链接", res.copyText()) },
+                            modifier = Modifier.size(40.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.ContentCopy,
+                                contentDescription = "复制${res.label}链接",
+                                tint = c.action,
+                                modifier = Modifier.size(17.dp)
+                            )
+                        }
+                    }
+                    Surface(
+                        onClick = { onOpen(res) },
+                        color = c.actionSoft,
+                        contentColor = c.action,
+                        shape = RoundedCornerShape(8.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 9.dp),
+                            horizontalArrangement = Arrangement.spacedBy(4.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text("打开", style = MaterialTheme.typography.labelMedium)
+                            Icon(Icons.AutoMirrored.Rounded.OpenInNew, null, modifier = Modifier.size(14.dp))
                         }
                     }
                 }
+                if (res.code.isNotEmpty()) ResourceCodeRow("提取码", res.code, onCopy)
+                if (res.extractPassword.isNotEmpty()) ResourceCodeRow("解压密码", res.extractPassword, onCopy)
             }
         }
     }
 }
 
-private fun resourceAccentColor(type: ResourceType, defaultTeal: Color, defaultOrange: Color): Color =
-    when (type) {
-        ResourceType.BAIDU -> Color(0xFF06A7FF)
-        ResourceType.QUARK -> Color(0xFF4F46E5)
-        ResourceType.PAN115 -> Color(0xFF2563EB)
-        ResourceType.ALIYUN -> Color(0xFF6366F1)
-        ResourceType.PIKPAK -> Color(0xFF7C3AED)
-        ResourceType.MEGA -> Color(0xFFDC2626)
-        ResourceType.LANZOU -> Color(0xFF059669)
-        ResourceType.PAN123 -> Color(0xFF0284C7)
-        ResourceType.MAGNET -> defaultOrange
-        else -> defaultTeal
+private fun ResourceLink.copyText() = buildString {
+    append(url)
+    if (code.isNotEmpty()) append(" 提取码: $code")
+    if (extractPassword.isNotEmpty()) append(" 解压密码: $extractPassword")
+}
+
+@Composable
+private fun ResourceCodeRow(label: String, value: String, onCopy: (String, String) -> Unit) {
+    val c = MoeTheme.colors
+    Surface(
+        onClick = { onCopy(label, value) },
+        color = c.surface,
+        shape = RoundedCornerShape(8.dp),
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Text(label, color = c.textSecondary, style = MaterialTheme.typography.bodySmall)
+            Text(value, color = c.textPrimary, style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
+            Icon(Icons.Rounded.ContentCopy, "复制$label", tint = c.action, modifier = Modifier.size(16.dp))
+        }
     }
+}
 
 private fun copyToClipboard(ctx: Context, text: String) {
     val cm = ctx.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager

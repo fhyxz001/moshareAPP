@@ -48,6 +48,79 @@ class MoeRepositoryTest {
     }
 
     @Test
+    fun freePurchaseRechecksPriceAndOnlyConfirmsFreeOrders() = runTest {
+        val action = "https://moeshare.cc/job.php?action=buytopic&tid=100&pid=tpc&type=buy"
+        suspend fun runCase(price: String, prompt: String, expectedGets: Int, expectedPosts: Int): PurchaseOutcome {
+            val net = FakeNetwork(onGet = { url ->
+                val html = if ("read-htm" in url) {
+                    """<div class="read_t" id="readfloor_tpc"><div class="tpc_content">
+                    <div>此帖售价 $price，购买者需达到 0 MD及以上<a href="$action">购买</a></div></div></div>"""
+                } else """<form action="job.php?action=buytopic" method="post">$prompt</form>"""
+                FetchResult(html, url, 200, false)
+            }, onPost = { url, _ -> FetchResult("购买成功", url, 200, false) })
+            val result = MoeRepository(net, FakePrefsStore(), MoeCache()).purchaseFloor(
+                "100", "tpc", 1, "test", action, freeOnly = true
+            )
+            assertEquals(expectedGets, net.getUrls.size)
+            assertEquals(expectedPosts, net.postCalls.size)
+            return result
+        }
+        assertTrue(runCase("0 国库券", "确认购买？", 2, 1) is PurchaseOutcome.Unlocked)
+        assertTrue(runCase("0国库卷", "确认支付 0 国库券？", 2, 1) is PurchaseOutcome.Unlocked)
+        for (price in listOf("10 国库券", "0 MB", "未知", "1 国库券，需达到 0 MD")) {
+            assertTrue(runCase(price, "确认购买？", 1, 0) is PurchaseOutcome.Error)
+        }
+        for (prompt in listOf("确认花费10国库券？", "确认购买？<input name='price' value='5'>")) {
+            assertTrue(runCase("0 国库券", prompt, 2, 0) is PurchaseOutcome.NeedsConfirm)
+        }
+    }
+
+    @Test
+    fun buyTopic_selectsBuyNotRecord_andRefreshesAfterConfirmation() = runTest {
+        val action = "job.php?action=buytopic&amp;tid=395923&amp;pid=tpc&amp;verify=test&amp;page=1&amp;type="
+        var purchased = false
+        val net = FakeNetwork(onGet = { url ->
+            val html = if (url.contains("job.php")) {
+                assertTrue(url.contains("type=buy&"))
+                """<ajax><![CDATA[<form action="job.php?action=buytopic" method="post">
+                    <input name="tid" value="395923"><input name="pid" value="tpc">
+                    <input name="step" value="3">确认购买？</form>]]></ajax>"""
+            } else {
+                val content = if (purchased) {
+                    """<blockquote>已经购买 <a href="https://pan.baidu.com/s/example">下载</a></blockquote>"""
+                } else {
+                    """<a href="${action}buy">[购买]</a>
+                    <blockquote class="blockquote">出售内容，购买后显示<a href="${action}buy">购买</a></blockquote>"""
+                }
+                """<script>var verifyhash='test';</script><div class="read_t" id="readfloor_tpc"><div class="tpc_content">
+                    <div><span>此帖售价 0 国库券，购买者需达到 0 MD及以上</span><a href="${action}record">[记录]</a>$content</div>
+                    <blockquote>本部分内容设定了加密,查看此帖需要MD:9999</blockquote></div></div>"""
+            }
+            FetchResult(html, url, 200, false)
+        }, onPost = { url, fields ->
+            assertTrue(url.startsWith("https://moeshare.cc/job.php?action=buytopic&verify=test&nowtime="))
+            assertEquals("3", fields["step"])
+            assertEquals("test", fields["verify"])
+            purchased = true
+            FetchResult("<ajax><![CDATA[购买成功!]]></ajax>", url, 200, false)
+        })
+        val repo = MoeRepository(net, FakePrefsStore(), MoeCache())
+        suspend fun post() = (repo.loadThreadDetail("395923", 1, false, "") as RepoResult.Success).data.posts.single()
+        val locked = post()
+        assertEquals("0 国库券", locked.payHint)
+        assertTrue(locked.hasPayWall)
+        assertTrue(!locked.contentHtml.contains("type=buy"))
+        val prompt = repo.purchaseFloor("395923", "tpc", 1, "test", locked.buyActionUrl) as PurchaseOutcome.NeedsConfirm
+        assertTrue(net.postCalls.isEmpty())
+        assertTrue(repo.confirmPurchase("395923", prompt.formAction, prompt.formFields, "test") is PurchaseOutcome.Unlocked)
+        val unlocked = post()
+        assertTrue(!unlocked.hasPayWall && unlocked.buyActionUrl == null)
+        assertTrue(unlocked.plainText.contains("MD:9999"))
+        assertEquals(1, unlocked.resourceLinks.size)
+        assertEquals(1, net.postCalls.size)
+    }
+
+    @Test
     fun purchaseFloor_refreshesVerifyAndRetriesOnIllegalRequest() = runTest {
         var buyAttempt = 0
         val net = FakeNetwork(

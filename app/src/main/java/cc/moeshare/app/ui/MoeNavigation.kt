@@ -10,6 +10,7 @@ import java.util.UUID
 
 enum class HomeTab(val label: String) {
     BOARDS("版块"),
+    SEARCH("搜索"),
     PROFILE("我的")
 }
 

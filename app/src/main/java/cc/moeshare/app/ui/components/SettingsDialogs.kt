@@ -27,7 +27,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import cc.moeshare.app.net.BangumiClient
@@ -91,7 +90,7 @@ fun ImportCookieDialog(
         confirmButton = {
             Button(
                 onClick = { onConfirm(cookie, ua) },
-                colors = ButtonDefaults.buttonColors(containerColor = c.orange, contentColor = Color.White),
+                colors = ButtonDefaults.buttonColors(containerColor = c.action, contentColor = MaterialTheme.colorScheme.onPrimary),
                 shape = RoundedCornerShape(10.dp)
             ) {
                 Text("保存并应用")
@@ -174,7 +173,7 @@ fun BangumiSettingsDialog(
         confirmButton = {
             Button(
                 onClick = { onSave(enabled, apiBase, token) },
-                colors = ButtonDefaults.buttonColors(containerColor = c.orange, contentColor = Color.White),
+                colors = ButtonDefaults.buttonColors(containerColor = c.action, contentColor = MaterialTheme.colorScheme.onPrimary),
                 shape = RoundedCornerShape(10.dp)
             ) {
                 Text("保存并应用")

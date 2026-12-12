@@ -7,6 +7,29 @@ import org.junit.Test
 class MoeParserTest {
 
     @Test
+    fun searchParsesDefinitionListAndLastPageArrow() {
+        val result = MoeParser.parseSearchResultsPage("""
+            <div class="dlA"><dl id="search_123"><dt>
+              <a class="tlink" href="read-htm-tid-123.html">示例<em>漫画</em></a></dt>
+              <dd><div class="num">0条回复 - 42次浏览</div><div class="text">img: https://example.org/a.jpg</div>
+              <div class="author"><cite>2026-12-12 22:20</cite> - 作者: <a href="u/15">作者甲</a>
+              - <a href="thread-htm-fid-5.html">连载区</a></div></dd></dl></div>
+            <div class="pages"><b>1</b><a href="searcher.php?type=thread&amp;page=10">»</a>共10页</div>
+        """.trimIndent())
+        val item = result.items.single()
+        assertEquals("123", item.tid)
+        assertEquals("示例漫画", item.title)
+        assertEquals("作者甲", item.author)
+        assertEquals("连载区", item.boardName)
+        assertEquals("2026-12-12 22:20", item.authorDate)
+        assertEquals("0", item.replies)
+        assertEquals("42", item.views)
+        assertTrue(item.hasImage)
+        assertEquals(10, result.totalPages)
+        assertEquals("https://moeshare.cc/searcher.php?type=thread&page=10", result.pageUrls[10])
+    }
+
+    @Test
     fun parseHome_extractsStatsAndFallbackMangaBoards() {
         val html = """
             <html><head><title>萌享|MoeShare</title></head><body>
@@ -173,6 +196,18 @@ class MoeParserTest {
         assertEquals(ResourceType.PAN123, pan123.type)
         assertEquals("", pan123.code)
         assertEquals("moeshare2026", pan123.extractPassword)
+    }
+
+    @Test
+    fun rejectsRecordWrongFloorAndUnrelatedResponses() {
+        val base = "https://moeshare.cc/job.php?action=buytopic&tid=123&pid=tpc&type="
+        assertTrue(!MoeParser.isPurchaseUrl(base + "record", "123", "tpc"))
+        assertTrue(!MoeParser.isPurchaseUrl(base + "buy", "123", "42"))
+        assertTrue(!MoeParser.isPurchaseUrl(base + "buy&type=record", "123", "tpc"))
+        for (response in listOf("Cookie 已失效", "<form action='login.php'>登录</form>",
+            "<form action='https://example.org/job.php?action=buytopic'>购买</form>")) {
+            assertEquals(BuyStatus.ERROR, MoeParser.parseBuyResponse(response, base + "buy").status)
+        }
     }
 
     @Test

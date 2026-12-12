@@ -1,11 +1,17 @@
 package cc.moeshare.app.ui.screens
 
 import android.widget.Toast
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -21,7 +27,7 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -58,11 +64,11 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import cc.moeshare.app.MoeApp
 import cc.moeshare.app.data.MoeParser
@@ -74,6 +80,9 @@ import cc.moeshare.app.ui.components.PostFloorCard
 import cc.moeshare.app.ui.components.ScrollToTopPill
 import cc.moeshare.app.ui.components.ShimmerBox
 import cc.moeshare.app.ui.theme.MoeTheme
+import cc.moeshare.app.ui.theme.ScreenWidthClass
+import cc.moeshare.app.ui.theme.pressScale
+import cc.moeshare.app.ui.theme.staggeredEntrance
 import cc.moeshare.app.ui.viewmodel.ThreadDetailViewModel
 import kotlinx.coroutines.launch
 
@@ -95,6 +104,9 @@ fun ThreadDetailScreen(
     val scope = rememberCoroutineScope()
     val showScrollTop by remember {
         derivedStateOf { listState.firstVisibleItemIndex > 1 }
+    }
+    val showTitleInBar by remember {
+        derivedStateOf { listState.firstVisibleItemIndex > 0 }
     }
 
     var showReplySheet by remember { mutableStateOf(false) }
@@ -123,7 +135,8 @@ fun ThreadDetailScreen(
             confirmButton = {
                 Button(
                     onClick = viewModel::confirmPurchase,
-                    colors = ButtonDefaults.buttonColors(containerColor = c.orange, contentColor = Color.White)
+                    shape = RoundedCornerShape(10.dp),
+                    colors = ButtonDefaults.buttonColors(containerColor = c.action, contentColor = MaterialTheme.colorScheme.onPrimary)
                 ) {
                     Text("确认购买")
                 }
@@ -156,7 +169,8 @@ fun ThreadDetailScreen(
                         viewModel.dismissBuyDialogs()
                         viewModel.loadPage(state.currentPage, forceRefresh = true)
                     },
-                    colors = ButtonDefaults.buttonColors(containerColor = c.orange, contentColor = Color.White)
+                    shape = RoundedCornerShape(10.dp),
+                    colors = ButtonDefaults.buttonColors(containerColor = c.action, contentColor = MaterialTheme.colorScheme.onPrimary)
                 ) {
                     Text("刷新帖子")
                 }
@@ -208,254 +222,315 @@ fun ThreadDetailScreen(
         showReplySheet = true
     }
 
-    Column(
+    val bookmarkScale = remember { Animatable(1f) }
+    var previousBookmarkState by remember { mutableStateOf<Boolean?>(null) }
+    LaunchedEffect(state.isBookmarked) {
+        if (previousBookmarkState != null && previousBookmarkState != state.isBookmarked && state.isBookmarked) {
+            bookmarkScale.snapTo(1.28f)
+            bookmarkScale.animateTo(
+                targetValue = 1f,
+                animationSpec = spring(
+                    dampingRatio = Spring.DampingRatioMediumBouncy,
+                    stiffness = Spring.StiffnessMediumLow
+                )
+            )
+        }
+        previousBookmarkState = state.isBookmarked
+    }
+
+    BoxWithConstraints(
         modifier = Modifier
             .fillMaxSize()
             .background(c.bg)
     ) {
-        Surface(color = c.header) {
-            Column {
-                Row(
-                    modifier = Modifier
-                        .statusBarsPadding()
-                        .fillMaxWidth()
-                        .padding(horizontal = 6.dp, vertical = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    IconButton(onClick = onBackClick) {
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
-                            contentDescription = "返回",
-                            tint = c.textPrimary
-                        )
-                    }
+        val widthClass = ScreenWidthClass.fromWidth(maxWidth)
+        val isCompact = widthClass.isCompact
+        val pagePadding = widthClass.pagePadding
+        val itemSpacing = widthClass.itemSpacing
 
-                    Text(
-                        text = state.title,
-                        color = c.textPrimary,
-                        style = MaterialTheme.typography.titleMedium,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f)
-                    )
-
-                    Spacer(modifier = Modifier.width(6.dp))
-
-                    // OP-only Filter Pill
-                    Surface(
+        Column(modifier = Modifier.fillMaxSize()) {
+            Surface(color = c.header) {
+                Column {
+                    Row(
                         modifier = Modifier
-                            .clip(RoundedCornerShape(999.dp))
-                            .clickable(onClick = viewModel::toggleOnlyOp),
-                        color = if (state.onlyOp) c.orangeSoft else c.surfaceAlt,
-                        border = BorderStroke(
-                            1.dp,
-                            if (state.onlyOp) c.orange.copy(alpha = 0.35f) else c.border
-                        ),
-                        shape = RoundedCornerShape(999.dp)
+                            .statusBarsPadding()
+                            .fillMaxWidth()
+                            .padding(horizontal = if (isCompact) 2.dp else 6.dp, vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Row(
-                            modifier = Modifier.padding(horizontal = 9.dp, vertical = 5.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(3.dp)
+                        IconButton(
+                            onClick = onBackClick,
+                            modifier = Modifier.size(if (isCompact) 40.dp else 48.dp)
                         ) {
                             Icon(
-                                imageVector = Icons.Rounded.PersonOutline,
-                                contentDescription = null,
-                                tint = if (state.onlyOp) c.orange else c.textSecondary,
-                                modifier = Modifier.size(14.dp)
-                            )
-                            Text(
-                                text = "楼主",
-                                color = if (state.onlyOp) c.orange else c.textSecondary,
-                                style = MaterialTheme.typography.labelSmall
+                                imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
+                                contentDescription = "返回",
+                                tint = c.textPrimary
                             )
                         }
-                    }
 
-                    IconButton(onClick = viewModel::toggleBookmark) {
-                        Icon(
-                            imageVector = if (state.isBookmarked) Icons.Rounded.Bookmark else Icons.Rounded.BookmarkBorder,
-                            contentDescription = "收藏",
-                            tint = if (state.isBookmarked) c.orange else c.textPrimary
+                        Text(
+                            text = if (showTitleInBar) state.title else "帖子详情",
+                            color = c.textPrimary,
+                            style = if (isCompact) MaterialTheme.typography.titleSmall else MaterialTheme.typography.titleMedium,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f)
                         )
-                    }
 
-                    IconButton(
-                        onClick = { onOpenWebClick(viewModel.currentThreadUrl(), state.title) }
-                    ) {
-                        Icon(
-                            imageVector = Icons.Rounded.Public,
-                            contentDescription = "原网页",
-                            tint = c.textPrimary,
-                            modifier = Modifier.size(20.dp)
+                        Spacer(modifier = Modifier.width(if (isCompact) 4.dp else 6.dp))
+
+                        // OP-only Filter Pill
+                        val opInteraction = remember { MutableInteractionSource() }
+                        val opChipColor by animateColorAsState(
+                            targetValue = if (state.onlyOp) c.actionSoft else c.header,
+                            animationSpec = tween(220),
+                            label = "op_chip_bg"
                         )
-                    }
-                }
-                HorizontalDivider(color = c.border)
-            }
-        }
-
-        Box(
-            modifier = Modifier.weight(1f),
-            contentAlignment = Alignment.TopCenter
-        ) {
-            PullToRefreshBox(
-                isRefreshing = state.isRefreshing,
-                onRefresh = { viewModel.loadPage(state.currentPage, forceRefresh = true) },
-                modifier = Modifier
-                    .widthIn(max = 740.dp)
-                    .fillMaxSize()
-            ) {
-                val visiblePosts = remember(state.posts, state.onlyOp, state.original) {
-                    if (!state.onlyOp) state.posts else state.posts.filter { post ->
-                        state.original?.matches(post) ?: (post.pid == "tpc" || post.floorLabel == "楼主")
-                    }
-                }
-
-                when {
-                    state.isLoading -> {
-                        DetailSkeleton()
-                    }
-                    state.posts.isEmpty() && state.noticeMessage != null -> {
-                        Box(modifier = Modifier.padding(14.dp)) {
-                            NoticeCard(
-                                message = state.noticeMessage ?: "",
-                                primaryButtonLabel = if (state.challengeUrl != null) "前往验证" else "原网页打开 / 登录",
-                                onPrimaryClick = {
-                                    onOpenWebClick(
-                                        state.challengeUrl ?: viewModel.currentThreadUrl(),
-                                        state.title
-                                    )
-                                    viewModel.clearChallenge()
-                                },
-                                onRetryClick = { viewModel.loadPage(state.currentPage, forceRefresh = true) }
-                            )
-                        }
-                    }
-                    else -> {
-                        LazyColumn(
-                            state = listState,
-                            contentPadding = PaddingValues(14.dp),
-                            verticalArrangement = Arrangement.spacedBy(12.dp),
-                            modifier = Modifier.fillMaxSize()
+                        val opContentColor by animateColorAsState(
+                            targetValue = if (state.onlyOp) c.action else c.textSecondary,
+                            animationSpec = tween(220),
+                            label = "op_chip_fg"
+                        )
+                        Surface(
+                            onClick = viewModel::toggleOnlyOp,
+                            interactionSource = opInteraction,
+                            modifier = Modifier.pressScale(opInteraction, 0.94f),
+                            color = opChipColor,
+                            border = BorderStroke(
+                                1.dp,
+                                if (state.onlyOp) c.action.copy(alpha = 0.35f) else c.border
+                            ),
+                            shape = RoundedCornerShape(8.dp)
                         ) {
-                            // Thread Title Banner Card
-                            item(key = "thread_header") {
-                                Surface(
-                                    color = c.surface,
-                                    shape = RoundedCornerShape(16.dp),
-                                    border = BorderStroke(1.dp, c.border),
-                                    modifier = Modifier.fillMaxWidth()
-                                ) {
+                            Row(
+                                modifier = Modifier.padding(
+                                    horizontal = if (isCompact) 7.dp else 9.dp,
+                                    vertical = 7.dp
+                                ),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(3.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.PersonOutline,
+                                    contentDescription = null,
+                                    tint = opContentColor,
+                                    modifier = Modifier.size(if (isCompact) 13.dp else 14.dp)
+                                )
+                                Text(
+                                    text = "只看楼主",
+                                    color = opContentColor,
+                                    style = MaterialTheme.typography.labelMedium,
+                                    maxLines = 1
+                                )
+                            }
+                        }
+
+                        val bookmarkInteraction = remember { MutableInteractionSource() }
+                        val bookmarkTint by animateColorAsState(
+                            targetValue = if (state.isBookmarked) c.accent else c.textPrimary,
+                            animationSpec = tween(220),
+                            label = "bookmark_tint"
+                        )
+                        IconButton(
+                            onClick = viewModel::toggleBookmark,
+                            interactionSource = bookmarkInteraction,
+                            modifier = Modifier
+                                .size(if (isCompact) 40.dp else 48.dp)
+                                .pressScale(bookmarkInteraction, 0.9f)
+                        ) {
+                            Icon(
+                                imageVector = if (state.isBookmarked) Icons.Rounded.Bookmark else Icons.Rounded.BookmarkBorder,
+                                contentDescription = if (state.isBookmarked) "取消收藏" else "收藏",
+                                tint = bookmarkTint,
+                                modifier = Modifier.graphicsLayer {
+                                    scaleX = bookmarkScale.value
+                                    scaleY = bookmarkScale.value
+                                }
+                            )
+                        }
+
+                        IconButton(
+                            onClick = { onOpenWebClick(viewModel.currentThreadUrl(), state.title) },
+                            modifier = Modifier.size(if (isCompact) 40.dp else 48.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Public,
+                                contentDescription = "原网页",
+                                tint = c.textPrimary,
+                                modifier = Modifier.size(if (isCompact) 19.dp else 20.dp)
+                            )
+                        }
+                    }
+                    HorizontalDivider(color = c.border)
+                }
+            }
+
+            Box(
+                modifier = Modifier.weight(1f).fillMaxWidth(),
+                contentAlignment = Alignment.TopCenter
+            ) {
+                PullToRefreshBox(
+                    isRefreshing = state.isRefreshing,
+                    onRefresh = { viewModel.loadPage(state.currentPage, forceRefresh = true) },
+                    modifier = Modifier
+                        .widthIn(max = 740.dp)
+                        .fillMaxSize()
+                ) {
+                    val visiblePosts = remember(state.posts, state.onlyOp, state.original) {
+                        if (!state.onlyOp) state.posts else state.posts.filter { post ->
+                            state.original?.matches(post) ?: (post.pid == "tpc" || post.floorLabel == "楼主")
+                        }
+                    }
+
+                    when {
+                        state.isLoading -> {
+                            DetailSkeleton(pagePadding = pagePadding, itemSpacing = itemSpacing)
+                        }
+                        state.posts.isEmpty() && state.noticeMessage != null -> {
+                            Box(modifier = Modifier.padding(pagePadding)) {
+                                NoticeCard(
+                                    message = if (state.challengeUrl != null) "请完成安全验证以继续阅读" else state.noticeMessage.orEmpty(),
+                                    primaryButtonLabel = if (state.challengeUrl != null) "安全验证" else "登录萌享",
+                                    onPrimaryClick = onNeedLogin,
+                                    onRetryClick = { viewModel.loadPage(state.currentPage, forceRefresh = true) }
+                                )
+                            }
+                        }
+                        else -> {
+                            LazyColumn(
+                                state = listState,
+                                contentPadding = PaddingValues(pagePadding),
+                                verticalArrangement = Arrangement.spacedBy(itemSpacing),
+                                modifier = Modifier.fillMaxSize()
+                            ) {
+                                item(key = "thread_header") {
                                     Column(
-                                        modifier = Modifier.padding(16.dp),
-                                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .staggeredEntrance(key = "header_${state.tid}_${state.currentPage}", index = 0)
+                                            .padding(horizontal = 6.dp, vertical = 12.dp),
+                                        verticalArrangement = Arrangement.spacedBy(10.dp)
                                     ) {
                                         Text(
                                             text = state.title,
                                             color = c.textPrimary,
-                                            style = MaterialTheme.typography.titleLarge
+                                            style = if (isCompact) MaterialTheme.typography.titleLarge else MaterialTheme.typography.headlineSmall
                                         )
                                         Text(
-                                            text = "TID #${state.tid} · 第 ${state.currentPage} / ${state.totalPages} 页 · 本页 ${visiblePosts.size} 层",
-                                            color = c.textMuted,
-                                            style = MaterialTheme.typography.labelMedium
+                                            text = "TID #${state.tid}   ·   第 ${state.currentPage} / ${state.totalPages} 页   ·   本页 ${visiblePosts.size} 层",
+                                            color = c.textSecondary,
+                                            style = MaterialTheme.typography.bodySmall
                                         )
                                     }
                                 }
-                            }
 
-                            if (visiblePosts.isEmpty() && state.onlyOp) {
-                                item(key = "only_op_empty") {
-                                    Surface(
-                                        color = c.surface,
-                                        shape = RoundedCornerShape(16.dp),
-                                        border = BorderStroke(1.dp, c.border),
-                                        modifier = Modifier.fillMaxWidth()
-                                    ) {
-                                        Column(
-                                            modifier = Modifier.padding(20.dp),
-                                            horizontalAlignment = Alignment.CenterHorizontally,
-                                            verticalArrangement = Arrangement.spacedBy(10.dp)
+                                if (visiblePosts.isEmpty() && state.onlyOp) {
+                                    item(key = "only_op_empty") {
+                                        Surface(
+                                            color = c.surface,
+                                            shape = RoundedCornerShape(12.dp),
+                                            border = BorderStroke(1.dp, c.border),
+                                            modifier = Modifier.fillMaxWidth()
                                         ) {
-                                            Text(
-                                                text = "本页暂未检测到楼主发言",
-                                                color = c.textSecondary,
-                                                style = MaterialTheme.typography.bodyMedium
-                                            )
-                                            TextButton(onClick = viewModel::toggleOnlyOp) {
-                                                Text("查看全部楼层", color = c.orange)
+                                            Column(
+                                                modifier = Modifier.padding(20.dp),
+                                                horizontalAlignment = Alignment.CenterHorizontally,
+                                                verticalArrangement = Arrangement.spacedBy(10.dp)
+                                            ) {
+                                                Text(
+                                                    text = "本页暂未检测到楼主发言",
+                                                    color = c.textSecondary,
+                                                    style = MaterialTheme.typography.bodyMedium
+                                                )
+                                                TextButton(onClick = viewModel::toggleOnlyOp) {
+                                                    Text("查看全部楼层", color = c.action)
+                                                }
                                             }
                                         }
                                     }
+                                } else {
+                                    itemsIndexed(visiblePosts, key = { _, post -> post.pid }) { idx, post ->
+                                        PostFloorCard(
+                                            post = post,
+                                            isPurchasing = state.isPurchasing,
+                                            onImageClick = onOpenImages,
+                                            onBuyClick = { p -> viewModel.purchaseFloor(p, onNeedLogin) },
+                                            onQuoteReplyClick = { p -> openReplyFor(p) },
+                                            onLinkClick = { url ->
+                                                val linkedTid = MoeParser.extractTid(url)
+                                                val linkedFid = MoeParser.extractFid(url)
+                                                when {
+                                                    linkedTid != null -> onOpenThread(linkedTid, "帖子 #$linkedTid")
+                                                    linkedFid != null -> onOpenBoard(linkedFid, "版块 #$linkedFid")
+                                                    else -> onOpenWebClick(url, "萌享链接")
+                                                }
+                                            },
+                                            onResourceOpenClick = { res: ResourceLink ->
+                                                onOpenWebClick(res.url, res.label)
+                                            },
+                                            modifier = Modifier.staggeredEntrance(
+                                                key = "${state.currentPage}_${post.pid}",
+                                                index = idx + 1
+                                            )
+                                        )
+                                    }
                                 }
-                            } else {
-                                items(visiblePosts, key = { it.pid }) { post ->
-                                    PostFloorCard(
-                                        post = post,
-                                        isPurchasing = state.isPurchasing,
-                                        onImageClick = onOpenImages,
-                                        onBuyClick = { p -> viewModel.purchaseFloor(p, onNeedLogin) },
-                                        onQuoteReplyClick = { p -> openReplyFor(p) },
-                                        onLinkClick = { url ->
-                                            val linkedTid = MoeParser.extractTid(url)
-                                            val linkedFid = MoeParser.extractFid(url)
-                                            when {
-                                                linkedTid != null -> onOpenThread(linkedTid, "帖子 #$linkedTid")
-                                                linkedFid != null -> onOpenBoard(linkedFid, "版块 #$linkedFid")
-                                                else -> onOpenWebClick(url, "萌享链接")
-                                            }
-                                        },
-                                        onResourceOpenClick = { res: ResourceLink ->
-                                            onOpenWebClick(res.url, res.label)
-                                        }
-                                    )
-                                }
-                            }
 
-                            item(key = "bottom_space") {
-                                Spacer(modifier = Modifier.height(6.dp))
+                                item(key = "bottom_space") {
+                                    Spacer(modifier = Modifier.height(6.dp))
+                                }
                             }
                         }
                     }
                 }
+
+                ScrollToTopPill(
+                    visible = showScrollTop && state.posts.isNotEmpty(),
+                    onClick = { scope.launch { listState.animateScrollToItem(0) } },
+                    modifier = Modifier
+                        .align(Alignment.BottomEnd)
+                        .padding(pagePadding)
+                )
             }
 
-            ScrollToTopPill(
-                visible = showScrollTop && state.posts.isNotEmpty(),
-                onClick = { scope.launch { listState.animateScrollToItem(0) } },
-                modifier = Modifier
-                    .align(Alignment.BottomEnd)
-                    .padding(14.dp)
+            BottomPagerBar(
+                currentPage = state.currentPage,
+                totalPages = state.totalPages,
+                onPrevPage = { if (state.currentPage > 1) viewModel.loadPage(state.currentPage - 1) },
+                onNextPage = { if (state.currentPage < state.totalPages) viewModel.loadPage(state.currentPage + 1) },
+                onJumpPage = { p -> viewModel.loadPage(p) },
+                trailingAction = {
+                    val replyInteraction = remember { MutableInteractionSource() }
+                    Button(
+                        onClick = { openReplyFor(null) },
+                        interactionSource = replyInteraction,
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = c.action,
+                            contentColor = MaterialTheme.colorScheme.onPrimary
+                        ),
+                        shape = RoundedCornerShape(10.dp),
+                        contentPadding = PaddingValues(
+                            horizontal = if (isCompact) 10.dp else 14.dp,
+                            vertical = if (isCompact) 6.dp else 8.dp
+                        ),
+                        modifier = Modifier.pressScale(replyInteraction, 0.94f)
+                    ) {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Rounded.Reply,
+                            contentDescription = null,
+                            modifier = Modifier.size(if (isCompact) 15.dp else 16.dp)
+                        )
+                        Spacer(modifier = Modifier.width(if (isCompact) 3.dp else 5.dp))
+                        Text(
+                            text = "回复",
+                            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                            maxLines = 1
+                        )
+                    }
+                }
             )
         }
-
-        BottomPagerBar(
-            currentPage = state.currentPage,
-            totalPages = state.totalPages,
-            onPrevPage = { if (state.currentPage > 1) viewModel.loadPage(state.currentPage - 1) },
-            onNextPage = { if (state.currentPage < state.totalPages) viewModel.loadPage(state.currentPage + 1) },
-            onJumpPage = { p -> viewModel.loadPage(p) },
-            trailingAction = {
-                Button(
-                    onClick = { openReplyFor(null) },
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = c.orange,
-                        contentColor = Color.White
-                    ),
-                    shape = RoundedCornerShape(10.dp),
-                    contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp)
-                ) {
-                    Icon(
-                        imageVector = Icons.AutoMirrored.Rounded.Reply,
-                        contentDescription = null,
-                        modifier = Modifier.size(16.dp)
-                    )
-                    Spacer(modifier = Modifier.width(5.dp))
-                    Text("回复", style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold))
-                }
-            }
-        )
     }
 }
 
@@ -506,10 +581,10 @@ private fun ReplyBottomSheet(
                 value = text,
                 onValueChange = { text = it },
                 readOnly = isSubmitting,
-                placeholder = { Text("输入回复内容，支持简洁讨论...") },
+                placeholder = { Text("输入回复内容…") },
                 minLines = 4,
                 maxLines = 8,
-                shape = RoundedCornerShape(14.dp),
+                shape = RoundedCornerShape(10.dp),
                 modifier = Modifier.fillMaxWidth()
             )
 
@@ -525,12 +600,12 @@ private fun ReplyBottomSheet(
                 Button(
                     onClick = { onSubmit(text) },
                     enabled = !isSubmitting && text.trim().isNotEmpty(),
-                    colors = ButtonDefaults.buttonColors(containerColor = c.orange, contentColor = Color.White),
+                    colors = ButtonDefaults.buttonColors(containerColor = c.action, contentColor = MaterialTheme.colorScheme.onPrimary),
                     shape = RoundedCornerShape(10.dp)
                 ) {
                     if (isSubmitting) {
                         CircularProgressIndicator(
-                            color = Color.White,
+                            color = c.action,
                             strokeWidth = 2.dp,
                             modifier = Modifier.size(16.dp)
                         )
@@ -547,32 +622,28 @@ private fun ReplyBottomSheet(
 }
 
 @Composable
-private fun DetailSkeleton() {
+private fun DetailSkeleton(
+    pagePadding: Dp = 14.dp,
+    itemSpacing: Dp = 12.dp
+) {
     val c = MoeTheme.colors
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .padding(14.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp)
+            .padding(pagePadding),
+        verticalArrangement = Arrangement.spacedBy(itemSpacing)
     ) {
-        Surface(
-            color = c.surface,
-            shape = RoundedCornerShape(16.dp),
-            border = BorderStroke(1.dp, c.border),
-            modifier = Modifier.fillMaxWidth()
+        Column(
+            modifier = Modifier.padding(horizontal = 6.dp, vertical = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            Column(
-                modifier = Modifier.padding(16.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                ShimmerBox(modifier = Modifier.fillMaxWidth().height(20.dp))
-                ShimmerBox(modifier = Modifier.fillMaxWidth(0.55f).height(14.dp))
-            }
+            ShimmerBox(modifier = Modifier.fillMaxWidth().height(24.dp))
+            ShimmerBox(modifier = Modifier.fillMaxWidth(0.55f).height(16.dp))
         }
         repeat(2) {
             Surface(
                 color = c.surface,
-                shape = RoundedCornerShape(16.dp),
+                shape = RoundedCornerShape(12.dp),
                 border = BorderStroke(1.dp, c.border),
                 modifier = Modifier.fillMaxWidth()
             ) {

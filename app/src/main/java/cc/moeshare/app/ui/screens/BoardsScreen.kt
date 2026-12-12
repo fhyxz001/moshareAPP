@@ -4,7 +4,7 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -24,10 +24,6 @@ import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.itemsIndexed
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.zIndex
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
@@ -40,8 +36,6 @@ import androidx.compose.material.icons.rounded.FolderZip
 import androidx.compose.material.icons.rounded.Forum
 import androidx.compose.material.icons.rounded.LocalLibrary
 import androidx.compose.material.icons.rounded.Lock
-import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowLeft
-import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.LockOpen
 import androidx.compose.material.icons.rounded.Visibility
@@ -59,14 +53,12 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.setValue
-import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.draw.alpha
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
@@ -80,20 +72,20 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
 import cc.moeshare.app.R
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import cc.moeshare.app.data.ForumBoard
 import cc.moeshare.app.data.ThreadItem
-import cc.moeshare.app.ui.components.MoeBrandMark
-import cc.moeshare.app.ui.components.MoePillBadge
 import cc.moeshare.app.ui.components.NoticeCard
 import cc.moeshare.app.ui.theme.MoeTheme
+import cc.moeshare.app.ui.theme.ScreenWidthClass
+import cc.moeshare.app.ui.theme.pressScale
+import cc.moeshare.app.ui.theme.staggeredEntrance
 import cc.moeshare.app.ui.viewmodel.BoardsViewModel
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -130,30 +122,35 @@ fun BoardsScreen(
         modifier = Modifier
             .fillMaxSize()
             .background(c.bg)
-            .statusBarsPadding()
     ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 14.dp, vertical = 4.dp),
-            horizontalArrangement = Arrangement.End,
+                .background(c.header)
+                .statusBarsPadding()
+                .padding(start = 18.dp, end = 8.dp, top = 8.dp, bottom = 8.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
+            Text(
+                text = "MoeShare",
+                color = c.action,
+                style = MaterialTheme.typography.headlineSmall.copy(fontFamily = FontFamily.Serif)
+            )
+            Box(Modifier.padding(start = 3.dp, top = 13.dp).size(5.dp).background(c.accent, RoundedCornerShape(1.dp)))
+            Spacer(Modifier.weight(1f))
             TextButton(onClick = { isEditing = !isEditing }) {
-                Icon(
-                    imageVector = Icons.Rounded.Edit,
-                    contentDescription = null,
-                    modifier = Modifier.size(16.dp),
-                    tint = if (isEditing) c.orange else c.textSecondary
-                )
-                Spacer(modifier = Modifier.width(4.dp))
+                if (!isEditing) {
+                    Icon(Icons.Rounded.Edit, null, Modifier.size(16.dp), tint = c.action)
+                    Spacer(modifier = Modifier.width(6.dp))
+                }
                 Text(
                     text = if (isEditing) "完成" else "编辑",
-                    color = if (isEditing) c.orange else c.textSecondary,
+                    color = c.action,
                     style = MaterialTheme.typography.labelLarge
                 )
             }
         }
+        HorizontalDivider(color = c.border)
         PullToRefreshBox(
             isRefreshing = state.isRefreshing,
             onRefresh = { viewModel.refresh() },
@@ -163,28 +160,30 @@ fun BoardsScreen(
                 val columns = when {
                     maxWidth >= 900.dp -> 5
                     maxWidth >= 600.dp -> 4
-                    else -> 3
+                    maxWidth >= 360.dp -> 3
+                    else -> 2
                 }
 
                 val gridState = rememberLazyGridState()
+                val widthClass = ScreenWidthClass.fromWidth(maxWidth)
 
                 LazyVerticalGrid(
                     state = gridState,
                     columns = GridCells.Fixed(columns),
                     modifier = Modifier.fillMaxSize(),
-                    contentPadding = PaddingValues(14.dp),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                    contentPadding = PaddingValues(widthClass.pagePadding),
+                    horizontalArrangement = Arrangement.spacedBy(widthClass.itemSpacing),
+                    verticalArrangement = Arrangement.spacedBy(widthClass.itemSpacing)
                 ) {
                     // Challenge / Error Banner if triggered
                     if (state.challengeUrl != null || state.errorMessage != null) {
                         item(key = "notice", span = { GridItemSpan(maxLineSpan) }) {
                             NoticeCard(
-                                message = state.errorMessage ?: "触发 Cloudflare 验证，完成验证后即可自动同步数据",
-                                primaryButtonLabel = if (state.challengeUrl != null) "前往验证" else "原网页查看",
+                                message = if (state.challengeUrl != null) "请完成安全验证以继续浏览" else state.errorMessage.orEmpty(),
+                                primaryButtonLabel = if (state.challengeUrl != null) "安全验证" else "原网页查看",
                                 onPrimaryClick = {
-                                    onOpenWebClick(state.challengeUrl ?: "https://moeshare.cc/", "安全验证")
-                                    viewModel.dismissChallenge()
+                                    if (state.challengeUrl != null) onSessionPillClick()
+                                    else onOpenWebClick("https://moeshare.cc/", "萌享")
                                 },
                                 onRetryClick = { viewModel.refresh() }
                             )
@@ -192,12 +191,12 @@ fun BoardsScreen(
                     }
 
                     // Guest Welcome CTA Banner
-                    if (!state.isLoggedIn) {
+                    if (!state.isLoggedIn && state.challengeUrl == null) {
                         item(key = "guest_cta", span = { GridItemSpan(maxLineSpan) }) {
                             Surface(
-                                color = c.tealSoft.copy(alpha = 0.72f),
-                                shape = RoundedCornerShape(14.dp),
-                                border = BorderStroke(1.dp, c.teal.copy(alpha = 0.28f)),
+                                color = c.surface,
+                                shape = RoundedCornerShape(12.dp),
+                                border = BorderStroke(1.dp, c.border),
                                 modifier = Modifier.fillMaxWidth()
                             ) {
                                 Row(
@@ -208,26 +207,26 @@ fun BoardsScreen(
                                     Icon(
                                         imageVector = Icons.Rounded.LockOpen,
                                         contentDescription = null,
-                                        tint = c.teal,
+                                        tint = c.action,
                                         modifier = Modifier.size(19.dp)
                                     )
                                     Column(modifier = Modifier.weight(1f)) {
                                         Text(
-                                            text = "当前为访客模式",
+                                            text = "访客模式",
                                             color = c.textPrimary,
                                             style = MaterialTheme.typography.titleSmall
                                         )
                                         Text(
-                                            text = "登录账号或通过安全验证后可浏览全部漫画版块",
+                                            text = "登录或完成安全验证后可浏览全部漫画版块",
                                             color = c.textSecondary,
-                                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Normal)
+                                            style = MaterialTheme.typography.bodySmall
                                         )
                                     }
                                     Button(
                                         onClick = onSessionPillClick,
                                         colors = ButtonDefaults.buttonColors(
-                                            containerColor = c.teal,
-                                            contentColor = Color.White
+                                            containerColor = c.action,
+                                            contentColor = MaterialTheme.colorScheme.onPrimary
                                         ),
                                         shape = RoundedCornerShape(10.dp),
                                         contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
@@ -239,47 +238,49 @@ fun BoardsScreen(
                         }
                     }
 
-                    // Flattened Boards Grid (supports hide/show in edit mode)
+                    if (!isEditing && state.announcements.isNotEmpty()) {
+                        item(key = "announcements", span = { GridItemSpan(maxLineSpan) }) {
+                            AnnouncementBanner(state.announcements, onAnnouncementClick)
+                        }
+                    }
+                    item(key = "directory", span = { GridItemSpan(maxLineSpan) }) {
+                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                            Text(
+                                if (isEditing) "管理版块" else "版块目录",
+                                color = c.textPrimary,
+                                style = MaterialTheme.typography.titleLarge,
+                                modifier = Modifier.weight(1f)
+                            )
+                            if (orderedBoards.isNotEmpty()) {
+                                Text("${visibleBoards.size} 个版块", color = c.textMuted, style = MaterialTheme.typography.bodySmall)
+                            }
+                        }
+                    }
+                    if (isEditing || (orderedBoards.isNotEmpty() && visibleBoards.isEmpty())) {
+                        item(key = "visibility_hint", span = { GridItemSpan(maxLineSpan) }) {
+                            Text(
+                                text = if (isEditing) "点击版块可隐藏或重新显示" else "所有版块均已隐藏，点击「编辑」可重新显示。",
+                                color = c.textSecondary,
+                                style = MaterialTheme.typography.bodyMedium,
+                                modifier = Modifier.padding(vertical = 4.dp)
+                            )
+                        }
+                    }
+
                     itemsIndexed(
                         items = visibleBoards,
                         key = { _, board -> board.fid }
-                    ) { _, board ->
-                        val isHidden = board.fid in settings.hiddenBoardIds
-                        Box(
-                            modifier = Modifier.graphicsLayer {
-                                if (isEditing && isHidden) {
-                                    alpha = 0.42f
-                                }
-                            }
-                        ) {
-                            BoardCard(
-                                board = board,
-                                isGeneralCategory = board.fid in setOf("7", "9", "16"),
-                                onClick = {
-                                    if (isEditing) {
-                                        prefs.toggleBoardHidden(board.fid)
-                                    } else {
-                                        onBoardClick(board)
-                                    }
-                                },
-                                modifier = Modifier.fillMaxWidth()
-                            )
-                            if (isEditing) {
-                                IconButton(
-                                    onClick = { prefs.toggleBoardHidden(board.fid) },
-                                    modifier = Modifier
-                                        .align(Alignment.TopStart)
-                                        .size(30.dp)
-                                ) {
-                                    Icon(
-                                        imageVector = if (isHidden) Icons.Rounded.VisibilityOff else Icons.Rounded.Visibility,
-                                        contentDescription = if (isHidden) "显示" else "隐藏",
-                                        tint = if (isHidden) c.textMuted else c.teal,
-                                        modifier = Modifier.size(16.dp)
-                                    )
-                                }
-                            }
-                        }
+                    ) { index, board ->
+                        BoardCard(
+                            board = board,
+                            isGeneralCategory = board.fid in setOf("7", "9", "16"),
+                            onClick = {
+                                if (isEditing) prefs.toggleBoardHidden(board.fid) else onBoardClick(board)
+                            },
+                            modifier = Modifier.staggeredEntrance(board.fid, index, slideOffsetPx = 22f),
+                            isEditing = isEditing,
+                            isHidden = board.fid in settings.hiddenBoardIds
+                        )
                     }
 
                     item(key = "bottom_pad", span = { GridItemSpan(maxLineSpan) }) {
@@ -304,11 +305,11 @@ private fun AnnouncementBanner(
     Surface(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(14.dp))
+            .clip(RoundedCornerShape(12.dp))
             .clickable { onClick(active) },
-        color = c.orangeSoft.copy(alpha = 0.72f),
-        shape = RoundedCornerShape(14.dp),
-        border = BorderStroke(1.dp, c.orange.copy(alpha = 0.25f))
+        color = c.surface,
+        shape = RoundedCornerShape(12.dp),
+        border = BorderStroke(1.dp, c.border)
     ) {
         Row(
             modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
@@ -318,7 +319,7 @@ private fun AnnouncementBanner(
             Icon(
                 imageVector = Icons.Rounded.Campaign,
                 contentDescription = null,
-                tint = c.orange,
+                tint = c.action,
                 modifier = Modifier.size(18.dp)
             )
             Text(
@@ -330,16 +331,10 @@ private fun AnnouncementBanner(
                 modifier = Modifier.weight(1f)
             )
             if (announcements.size > 1) {
-                Surface(
-                    color = c.surface.copy(alpha = 0.85f),
-                    shape = RoundedCornerShape(999.dp),
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(999.dp))
-                        .clickable { activeIndex = (safeIndex + 1) % announcements.size }
-                ) {
+                TextButton(onClick = { activeIndex = (safeIndex + 1) % announcements.size }) {
                     Text(
                         text = "${safeIndex + 1}/${announcements.size} 下一条",
-                        color = c.orange,
+                        color = c.action,
                         style = MaterialTheme.typography.labelSmall,
                         modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
                     )
@@ -348,7 +343,7 @@ private fun AnnouncementBanner(
                 Icon(
                     imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
                     contentDescription = null,
-                    tint = c.orange,
+                    tint = c.action,
                     modifier = Modifier.size(18.dp)
                 )
             }
@@ -361,181 +356,168 @@ fun BoardCard(
     board: ForumBoard,
     isGeneralCategory: Boolean,
     onClick: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    isEditing: Boolean = false,
+    isHidden: Boolean = false
 ) {
     val c = MoeTheme.colors
-    val visual = remember(board.fid, board.name, isGeneralCategory) {
-        boardVisualSpec(board, isGeneralCategory)
-    }
+    val iconRes = remember(board.name) { boardIconRes(board.name) }
+    val interaction = remember { MutableInteractionSource() }
 
     Surface(
+        onClick = onClick,
+        interactionSource = interaction,
         modifier = modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(18.dp))
-            .clickable(onClick = onClick),
-        color = c.surface,
-        shape = RoundedCornerShape(18.dp),
-        border = BorderStroke(1.dp, c.border)
+            .pressScale(interaction),
+        color = if (isHidden) c.surfaceAlt else c.surface,
+        shape = RoundedCornerShape(12.dp),
+        shadowElevation = 1.dp,
+        border = BorderStroke(0.7.dp, c.border)
     ) {
-        Box(modifier = Modifier.fillMaxWidth()) {
-            when {
-                board.requiresLogin -> {
-                    Surface(
-                        color = c.surfaceAlt,
-                        shape = RoundedCornerShape(bottomStart = 10.dp, topEnd = 18.dp),
-                        modifier = Modifier.align(Alignment.TopEnd)
-                    ) {
-                        Icon(
-                            imageVector = Icons.Rounded.Lock,
-                            contentDescription = "需要登录",
-                            tint = c.textMuted,
-                            modifier = Modifier
-                                .padding(horizontal = 7.dp, vertical = 4.dp)
-                                .size(11.dp)
-                        )
-                    }
-                }
-                board.todayCount.isNotEmpty() && board.todayCount != "0" -> {
-                    Surface(
-                        color = c.orangeSoft,
-                        shape = RoundedCornerShape(bottomStart = 10.dp, topEnd = 18.dp),
-                        modifier = Modifier.align(Alignment.TopEnd)
-                    ) {
+        Column(
+            modifier = Modifier.padding(horizontal = 6.dp, vertical = 8.dp),
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 2.dp),
+                horizontalArrangement = Arrangement.End,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Spacer(Modifier.height(18.dp))
+                when {
+                    isEditing -> Icon(
+                        imageVector = if (isHidden) Icons.Rounded.VisibilityOff else Icons.Rounded.Visibility,
+                        contentDescription = if (isHidden) "已隐藏，点击显示" else "已显示，点击隐藏",
+                        tint = if (isHidden) c.textSecondary else c.action,
+                        modifier = Modifier.size(18.dp)
+                    )
+                    board.requiresLogin -> Icon(
+                        imageVector = Icons.Rounded.Lock,
+                        contentDescription = "需要登录",
+                        tint = c.textMuted,
+                        modifier = Modifier.size(14.dp)
+                    )
+                    board.todayCount.isNotEmpty() && board.todayCount != "0" -> {
+                        Box(Modifier.size(5.dp).background(c.accent, RoundedCornerShape(50)))
+                        Spacer(Modifier.width(4.dp))
                         Text(
                             text = "+${board.todayCount}",
-                            color = c.orange,
-                            style = MaterialTheme.typography.labelSmall.copy(
-                                fontSize = 10.sp,
-                                fontWeight = FontWeight.Bold
-                            ),
-                            modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp)
+                            color = c.textSecondary,
+                            style = MaterialTheme.typography.labelSmall,
+                            maxLines = 1
                         )
                     }
                 }
             }
-
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 10.dp, vertical = 14.dp),
-                horizontalAlignment = Alignment.CenterHorizontally
+            Box(
+                modifier = Modifier.size(60.dp).alpha(if (isHidden) 0.42f else 1f)
+                    .clip(RoundedCornerShape(10.dp))
+                    .background(if (iconRes != null) Color.White else c.actionSoft),
+                contentAlignment = Alignment.Center
             ) {
-                val iconRes = remember(board.fid) { boardIconRes(board.fid) }
-                Box(
-                    modifier = Modifier
-                        .size(52.dp)
-                        .clip(RoundedCornerShape(16.dp))
-                        .background(
-                            Brush.linearGradient(
-                                colors = listOf(visual.startColor, visual.endColor)
-                            )
-                        ),
-                    contentAlignment = Alignment.Center
-                ) {
-                    if (iconRes != null) {
-                        Image(
-                            painter = painterResource(id = iconRes),
-                            contentDescription = board.name,
-                            contentScale = ContentScale.Crop,
-                            modifier = Modifier.fillMaxSize()
-                        )
-                    } else {
-                        Icon(
-                            imageVector = visual.icon,
-                            contentDescription = board.name,
-                            tint = Color.White,
-                            modifier = Modifier.size(26.dp)
-                        )
-                    }
+                if (iconRes != null) {
+                    Image(
+                        painter = painterResource(id = iconRes),
+                        contentDescription = null,
+                        contentScale = ContentScale.Fit,
+                        modifier = Modifier.fillMaxSize()
+                    )
+                } else {
+                    Icon(
+                        imageVector = boardFallbackIcon(board.name, isGeneralCategory),
+                        contentDescription = null,
+                        tint = c.action,
+                        modifier = Modifier.size(28.dp)
+                    )
                 }
-
-                Spacer(modifier = Modifier.height(10.dp))
-
-                Text(
-                    text = board.name,
-                    color = c.textPrimary,
-                    style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
-                    textAlign = TextAlign.Center
-                )
             }
+            Spacer(modifier = Modifier.height(10.dp))
+            Text(
+                text = board.name,
+                color = if (isHidden) c.textSecondary else c.textPrimary,
+                style = MaterialTheme.typography.labelLarge,
+                minLines = 2,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+                textAlign = TextAlign.Center
+            )
         }
     }
 }
 
-private fun boardIconRes(fid: String): Int? = when (fid) {
-    "4" -> R.drawable.ic_board_4
-    "5" -> R.drawable.ic_board_5
-    "6" -> R.drawable.ic_board_6
-    "7" -> R.drawable.ic_board_7
-    "9" -> R.drawable.ic_board_9
-    "16" -> R.drawable.ic_board_16
-    "22" -> R.drawable.ic_board_22
-    "33" -> R.drawable.ic_board_33
-    "34" -> R.drawable.ic_board_34
-    "35" -> R.drawable.ic_board_35
-    "42" -> R.drawable.ic_board_42
-    "46" -> R.drawable.ic_board_46
-    else -> null
+private fun boardIconRes(name: String): Int? {
+    // 去掉空白与各种中圆点（「里·万事屋」的点在不同页面可能是 ·/•/・），保证同一板块命中同一图标
+    val n = name.filterNot { it.isWhitespace() }
+        .uppercase()
+        .replace("·", "")
+        .replace("•", "")
+        .replace("・", "")
+        .replace("．", "")
+    val exact = when (n) {
+        "自制漫画分享区" -> R.drawable.ic_board_34
+        "原创自由分享区" -> R.drawable.ic_board_35
+        "实体首发补档区", "首发补档区" -> R.drawable.ic_board_4
+        "实体二次分流区", "二次分流区" -> R.drawable.ic_board_42
+        "繁体中文电子版", "繁中电子版", "繁體中文電子版" -> R.drawable.ic_board_22
+        "简体中文电子版", "简中电子版", "簡體中文電子版" -> R.drawable.ic_board_33
+        "原版漫画分享区", "外文原版分享区" -> R.drawable.ic_board_46
+        "汉化连载发布区" -> R.drawable.ic_board_5
+        "漫画研讨区", "漫画综合讨论区" -> R.drawable.ic_board_6
+        "坛娘相谈室" -> R.drawable.ic_board_9
+        "自由交流区", "萌享会员自由交流区" -> R.drawable.ic_board_16
+        "万事屋" -> R.drawable.ic_board_7
+        "原创内部分享区" -> R.drawable.ic_board_original_internal
+        "实体自由分流区", "实体自由分享区" -> R.drawable.ic_board_physical_free
+        "电子内部分享区" -> R.drawable.ic_board_digital_internal
+        "非单行本分享区" -> R.drawable.ic_board_non_tankobon
+        "漫画职人交流区", "扫漫职人交流区" -> R.drawable.ic_board_artisan
+        "研讨区活动专区", "漫画研讨区活动专区", "研讨活动专区" -> R.drawable.ic_board_event
+        "连载单话网盘载点区" -> R.drawable.ic_board_serial_disk
+        "ACG文章转载评论区" -> R.drawable.ic_board_acg_comment
+        "后花园" -> R.drawable.ic_board_garden
+        "避风港", "连载区避风港" -> R.drawable.ic_board_haven
+        "回收站", "死档回收站" -> R.drawable.ic_board_recycle
+        "实体死档回收站" -> R.drawable.ic_board_recycle_physical
+        "电子死档回收站" -> R.drawable.ic_board_recycle_digital
+        "外文区死档回收站", "外文死档回收站" -> R.drawable.ic_board_recycle_foreign
+        "单话连载汉化合集区", "单话汉化合集区" -> R.drawable.ic_board_hanhua_collection
+        "里万事屋", "裡萬事屋" -> R.drawable.ic_board_mansion_inner
+        "外文综合分享区" -> R.drawable.ic_board_foreign
+        else -> null
+    }
+    if (exact != null) return exact
+    // 关键词兜底：线上板块名可能多带「区 / 板块」后缀或省掉前缀
+    return when {
+        n.contains("回收站") -> when {
+            n.contains("实体") -> R.drawable.ic_board_recycle_physical
+            n.contains("电子") -> R.drawable.ic_board_recycle_digital
+            n.contains("外文") || n.contains("外语") -> R.drawable.ic_board_recycle_foreign
+            else -> R.drawable.ic_board_recycle
+        }
+        n.contains("汉化合集") || n.contains("单话连载") -> R.drawable.ic_board_hanhua_collection
+        n.contains("避风港") -> R.drawable.ic_board_haven
+        n.contains("万事屋") ->
+            if (n.contains("里")) R.drawable.ic_board_mansion_inner else R.drawable.ic_board_7
+        else -> null
+    }
 }
 
-private data class BoardVisualSpec(
-    val icon: ImageVector,
-    val startColor: Color,
-    val endColor: Color
-)
-
-private fun boardVisualSpec(board: ForumBoard, isGeneralCategory: Boolean): BoardVisualSpec {
-    val name = board.name
-    return when {
-        name.contains("原创") -> BoardVisualSpec(
-            Icons.Rounded.AutoStories, Color(0xFFFF7A59), Color(0xFFFF4D6D)
-        )
-        name.contains("汉化") || name.contains("翻译") -> BoardVisualSpec(
-            Icons.Rounded.Translate, Color(0xFF4F8CFF), Color(0xFF38BDF8)
-        )
-        name.contains("生肉") || name.contains("日文") || name.contains("原版") -> BoardVisualSpec(
-            Icons.AutoMirrored.Rounded.MenuBook, Color(0xFF8B5CF6), Color(0xFFA855F7)
-        )
-        name.contains("画集") || name.contains("插画") || name.contains("同人") -> BoardVisualSpec(
-            Icons.Rounded.Brush, Color(0xFFEC4899), Color(0xFFF43F5E)
-        )
-        name.contains("图包") || name.contains("写真") || name.contains("CG") -> BoardVisualSpec(
-            Icons.Rounded.PhotoLibrary, Color(0xFFF59E0B), Color(0xFFF97316)
-        )
-        name.contains("小说") || name.contains("轻小说") || name.contains("文学") -> BoardVisualSpec(
-            Icons.Rounded.LocalLibrary, Color(0xFF10B981), Color(0xFF14B8A6)
-        )
-        name.contains("动画") || name.contains("番剧") || name.contains("视频") -> BoardVisualSpec(
-            Icons.Rounded.Movie, Color(0xFFEF4444), Color(0xFFF97316)
-        )
-        name.contains("音乐") || name.contains("OST") || name.contains("音频") -> BoardVisualSpec(
-            Icons.Rounded.MusicNote, Color(0xFF06B6D4), Color(0xFF3B82F6)
-        )
-        name.contains("游戏") || name.contains("Gal") -> BoardVisualSpec(
-            Icons.Rounded.SportsEsports, Color(0xFF6366F1), Color(0xFF8B5CF6)
-        )
-        name.contains("资源") || name.contains("合集") || name.contains("求物") -> BoardVisualSpec(
-            Icons.Rounded.FolderZip, Color(0xFF0EA5E9), Color(0xFF2563EB)
-        )
-        name.contains("相谈") || name.contains("公告") || name.contains("事务") -> BoardVisualSpec(
-            Icons.Rounded.Campaign, Color(0xFFF59E0B), Color(0xFFEF4444)
-        )
-        name.contains("求助") || name.contains("问答") -> BoardVisualSpec(
-            Icons.Rounded.QuestionAnswer, Color(0xFF14B8A6), Color(0xFF0D9488)
-        )
-        name.contains("水") || name.contains("闲聊") || name.contains("交流") -> BoardVisualSpec(
-            Icons.Rounded.Forum, Color(0xFF3B82F6), Color(0xFF6366F1)
-        )
-        name.contains("精选") || name.contains("推荐") -> BoardVisualSpec(
-            Icons.Rounded.Star, Color(0xFFFBBF24), Color(0xFFF59E0B)
-        )
-        isGeneralCategory -> BoardVisualSpec(
-            Icons.Rounded.Public, Color(0xFF14B8A6), Color(0xFF0EA5E9)
-        )
-        else -> BoardVisualSpec(
-            Icons.Rounded.Favorite, Color(0xFFFF7A59), Color(0xFFF43F5E)
-        )
-    }
+private fun boardFallbackIcon(name: String, isGeneralCategory: Boolean): ImageVector = when {
+    name.contains("原创") -> Icons.Rounded.AutoStories
+    name.contains("汉化") || name.contains("翻译") -> Icons.Rounded.Translate
+    name.contains("生肉") || name.contains("日文") || name.contains("原版") -> Icons.AutoMirrored.Rounded.MenuBook
+    name.contains("画集") || name.contains("插画") || name.contains("同人") -> Icons.Rounded.Brush
+    name.contains("图包") || name.contains("写真") || name.contains("CG") -> Icons.Rounded.PhotoLibrary
+    name.contains("小说") || name.contains("文学") -> Icons.Rounded.LocalLibrary
+    name.contains("动画") || name.contains("番剧") || name.contains("视频") -> Icons.Rounded.Movie
+    name.contains("音乐") || name.contains("OST") || name.contains("音频") -> Icons.Rounded.MusicNote
+    name.contains("游戏") || name.contains("Gal") -> Icons.Rounded.SportsEsports
+    name.contains("资源") || name.contains("合集") || name.contains("求物") -> Icons.Rounded.FolderZip
+    name.contains("相谈") || name.contains("公告") || name.contains("事务") -> Icons.Rounded.Campaign
+    name.contains("求助") || name.contains("问答") -> Icons.Rounded.QuestionAnswer
+    name.contains("水") || name.contains("闲聊") || name.contains("交流") -> Icons.Rounded.Forum
+    name.contains("精选") || name.contains("推荐") -> Icons.Rounded.Star
+    isGeneralCategory -> Icons.Rounded.Public
+    else -> Icons.Rounded.Favorite
 }

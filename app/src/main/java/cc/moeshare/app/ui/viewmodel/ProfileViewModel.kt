@@ -99,7 +99,7 @@ class ProfileViewModel(
             _uiState.value = _uiState.value.copy(
                 profile = UserProfile(isLoggedIn = false),
                 hasCookie = false,
-                syncStatusHint = "登录或导入 Cookie 解锁全部漫画版块",
+                syncStatusHint = "登录后可浏览更多漫画版块",
                 isSyncing = false,
                 cacheSummary = repository.cacheSummary()
             )
@@ -128,7 +128,7 @@ class ProfileViewModel(
                 is RepoResult.NeedsChallenge -> {
                     _uiState.value = _uiState.value.copy(
                         isSyncing = false,
-                        syncStatusHint = "触发安全验证，请先通过网页验证后同步"
+                        syncStatusHint = "请完成安全验证以更新个人资料"
                     )
                 }
                 is RepoResult.Error -> {

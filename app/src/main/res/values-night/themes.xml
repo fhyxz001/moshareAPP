@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <style name="Theme.MoeShare" parent="android:Theme.Material.NoActionBar">
-        <item name="android:windowBackground">#090D18</item>
+        <item name="android:windowBackground">#151A21</item>
     </style>
 </resources>

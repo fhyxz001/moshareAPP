@@ -18,6 +18,12 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.launch
 
+data class ConfirmBuyDialogState(
+    val message: String,
+    val serverPrompt: PurchaseOutcome.NeedsConfirm? = null,
+    val pendingPost: PostFloor? = null
+)
+
 data class ThreadDetailUiState(
     val tid: String = "",
     val fid: String = "",
@@ -35,7 +41,7 @@ data class ThreadDetailUiState(
     val isSubmittingReply: Boolean = false,
     val noticeMessage: String? = null,
     val challengeUrl: String? = null,
-    val confirmBuyDialog: PurchaseOutcome.NeedsConfirm? = null,
+    val confirmBuyDialog: ConfirmBuyDialogState? = null,
     val errorBuyDialog: String? = null,
     val toastMessage: String? = null
 )
@@ -143,16 +149,28 @@ class ThreadDetailViewModel(
     }
 
     fun purchaseFloor(post: PostFloor, onNeedLogin: () -> Unit) {
+        val st = _uiState.value
+        if (st.isPurchasing || st.isRefreshing || st.confirmBuyDialog != null || !post.hasPayWall) return
         if (!session.hasLoginCookie()) {
             _uiState.value = _uiState.value.copy(toastMessage = "请先登录后再购买隐藏资源")
             onNeedLogin()
             return
         }
+        if (post.isFreePurchase) {
+            _uiState.value = st.copy(isPurchasing = true)
+            startPurchase(post)
+            return
+        }
+        val price = post.payHint.ifBlank { "售价未知，请先在原网页核实" }
+        _uiState.value = st.copy(confirmBuyDialog = ConfirmBuyDialogState(
+            "${post.floorLabel} · $price\n确认购买本楼层的出售内容？", pendingPost = post
+        ))
+    }
+
+    private fun startPurchase(post: PostFloor) {
         val st = _uiState.value
-        if (st.isPurchasing || st.confirmBuyDialog != null || st.isRefreshing) return
-        _uiState.value = st.copy(isPurchasing = true)
         viewModelScope.launch {
-            when (val outcome = repository.purchaseFloor(st.tid, post.pid, st.currentPage, st.verifyHash, post.buyActionUrl)) {
+            when (val outcome = repository.purchaseFloor(st.tid, post.pid, st.currentPage, st.verifyHash, post.buyActionUrl, freeOnly = post.isFreePurchase)) {
                 is PurchaseOutcome.Unlocked -> {
                     _uiState.value = _uiState.value.copy(
                         isPurchasing = false,
@@ -163,7 +181,7 @@ class ThreadDetailViewModel(
                 is PurchaseOutcome.NeedsConfirm -> {
                     _uiState.value = _uiState.value.copy(
                         isPurchasing = false,
-                        confirmBuyDialog = outcome
+                        confirmBuyDialog = ConfirmBuyDialogState(outcome.message, serverPrompt = outcome)
                     )
                 }
                 is PurchaseOutcome.NeedsChallenge -> {
@@ -177,21 +195,29 @@ class ThreadDetailViewModel(
                         isPurchasing = false,
                         errorBuyDialog = outcome.message
                     )
+                    // Some phpwind responses only instruct the browser to reload.
+                    loadPage(st.currentPage, forceRefresh = true)
                 }
             }
         }
     }
 
     fun confirmPurchase() {
-        val dlg = _uiState.value.confirmBuyDialog ?: return
         val st = _uiState.value
+        val dialog = st.confirmBuyDialog ?: return
+        if (st.isPurchasing) return
         _uiState.value = st.copy(confirmBuyDialog = null, isPurchasing = true)
+        dialog.pendingPost?.let {
+            startPurchase(it)
+            return
+        }
+        val dlg = requireNotNull(dialog.serverPrompt)
         viewModelScope.launch {
             when (val outcome = repository.confirmPurchase(st.tid, dlg.formAction, dlg.formFields, st.verifyHash, dlg.useGet)) {
                 is PurchaseOutcome.Unlocked -> {
                     _uiState.value = _uiState.value.copy(
                         isPurchasing = false,
-                        toastMessage = "购买成功，已解锁下载链接！"
+                        toastMessage = "购买成功，正在刷新帖子…"
                     )
                     loadPage(st.currentPage, forceRefresh = true)
                 }
@@ -212,6 +238,7 @@ class ThreadDetailViewModel(
                         isPurchasing = false,
                         errorBuyDialog = outcome.message
                     )
+                    loadPage(st.currentPage, forceRefresh = true)
                 }
             }
         }

@@ -46,7 +46,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -152,8 +151,8 @@ class WebBrowserActivity : ComponentActivity() {
                                         syncAndFinish()
                                     },
                                     colors = ButtonDefaults.buttonColors(
-                                        containerColor = c.orange,
-                                        contentColor = Color.White
+                                        containerColor = c.action,
+                                        contentColor = MaterialTheme.colorScheme.onPrimary
                                     ),
                                     shape = RoundedCornerShape(10.dp),
                                     contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
@@ -164,8 +163,8 @@ class WebBrowserActivity : ComponentActivity() {
                             if (loadProgress in 1..99) {
                                 LinearProgressIndicator(
                                     progress = { loadProgress / 100f },
-                                    color = c.orange,
-                                    trackColor = c.orangeSoft,
+                                    color = c.action,
+                                    trackColor = c.actionSoft,
                                     modifier = Modifier.fillMaxWidth()
                                 )
                             } else {
