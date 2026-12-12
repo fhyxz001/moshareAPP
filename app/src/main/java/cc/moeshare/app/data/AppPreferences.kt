@@ -9,7 +9,8 @@ import org.json.JSONObject
 
 data class UserSettings(
     val themeMode: ThemeMode = ThemeMode.SYSTEM,
-    val viewMode: ThreadViewMode = ThreadViewMode.WATERFALL
+    val viewMode: ThreadViewMode = ThreadViewMode.WATERFALL,
+    val dohEnabled: Boolean = true
 )
 
 interface MoePrefsStore {
@@ -27,6 +28,7 @@ class AppPreferences(context: Context) : MoePrefsStore {
         private const val KEY_THEME_MODE = "ui_theme_mode_v3"
         private const val KEY_LEGACY_DARK_MODE = "ui_dark_mode_v2"
         private const val KEY_WATERFALL_MODE = "thread_waterfall_mode_v2"
+        private const val KEY_DOH_ENABLED = "network_doh_enabled_v1"
         private const val KEY_SEARCH_HISTORY = "search_history_json"
         private const val KEY_BOOKMARKS = "bookmarks_json"
         private const val KEY_HISTORY = "reading_history_json"
@@ -59,10 +61,12 @@ class AppPreferences(context: Context) : MoePrefsStore {
         }
 
         val waterfall = prefs.getBoolean(KEY_WATERFALL_MODE, true)
+        val dohEnabled = prefs.getBoolean(KEY_DOH_ENABLED, true)
 
         return UserSettings(
             themeMode = themeMode,
-            viewMode = if (waterfall) ThreadViewMode.WATERFALL else ThreadViewMode.LIST
+            viewMode = if (waterfall) ThreadViewMode.WATERFALL else ThreadViewMode.LIST,
+            dohEnabled = dohEnabled
         )
     }
 
@@ -74,6 +78,11 @@ class AppPreferences(context: Context) : MoePrefsStore {
     fun setViewMode(mode: ThreadViewMode) {
         prefs.edit().putBoolean(KEY_WATERFALL_MODE, mode == ThreadViewMode.WATERFALL).apply()
         _settings.value = _settings.value.copy(viewMode = mode)
+    }
+
+    fun setDohEnabled(enabled: Boolean) {
+        prefs.edit().putBoolean(KEY_DOH_ENABLED, enabled).apply()
+        _settings.value = _settings.value.copy(dohEnabled = enabled)
     }
 
     fun getSavedCookieRaw(): String = prefs.getString(KEY_COOKIE, "").orEmpty()

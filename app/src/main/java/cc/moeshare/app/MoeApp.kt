@@ -5,16 +5,26 @@ import android.webkit.CookieManager
 import cc.moeshare.app.data.AppPreferences
 import cc.moeshare.app.data.MoeCache
 import cc.moeshare.app.data.MoeRepository
+import cc.moeshare.app.net.MoeDns
 import cc.moeshare.app.net.WebSessionManager
 import coil.ImageLoader
 import coil.ImageLoaderFactory
+import coil.disk.DiskCache
+import coil.memory.MemoryCache
 import okhttp3.Cookie
 import okhttp3.CookieJar
 import okhttp3.HttpUrl
 import okhttp3.OkHttpClient
+import java.util.concurrent.TimeUnit
 
 class AppContainer(application: Application) {
     val prefs: AppPreferences = AppPreferences(application)
+    val dns: MoeDns = MoeDns(prefs, application.cacheDir)
+    val sharedHttpClient: OkHttpClient = OkHttpClient.Builder()
+        .dns(dns)
+        .connectTimeout(10, TimeUnit.SECONDS)
+        .readTimeout(15, TimeUnit.SECONDS)
+        .build()
     val cache: MoeCache = MoeCache()
     val session: WebSessionManager = WebSessionManager(application, prefs).apply {
         restoreSavedCookiesIfAny()
@@ -42,6 +52,7 @@ class MoeApp : Application(), ImageLoaderFactory {
 
     override fun newImageLoader(): ImageLoader {
         val okHttp = OkHttpClient.Builder()
+            .dns(container.dns)
             .cookieJar(object : CookieJar {
                 override fun saveFromResponse(url: HttpUrl, cookies: List<Cookie>) {
                     if (!url.host.endsWith("moeshare.cc")) return
@@ -80,6 +91,17 @@ class MoeApp : Application(), ImageLoaderFactory {
 
         return ImageLoader.Builder(this)
             .okHttpClient(okHttp)
+            .memoryCache {
+                MemoryCache.Builder(this)
+                    .maxSizePercent(0.25)
+                    .build()
+            }
+            .diskCache {
+                DiskCache.Builder()
+                    .directory(cacheDir.resolve("image_cache"))
+                    .maxSizeBytes(256L * 1024 * 1024)
+                    .build()
+            }
             .crossfade(true)
             .build()
     }

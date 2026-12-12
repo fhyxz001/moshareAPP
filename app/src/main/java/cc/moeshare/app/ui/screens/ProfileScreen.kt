@@ -31,6 +31,7 @@ import androidx.compose.material.icons.automirrored.rounded.Logout
 import androidx.compose.material.icons.rounded.Bookmark
 import androidx.compose.material.icons.rounded.CalendarMonth
 import androidx.compose.material.icons.rounded.CleaningServices
+import androidx.compose.material.icons.rounded.Dns
 import androidx.compose.material.icons.rounded.Cookie
 import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.ImageSearch
@@ -49,6 +50,7 @@ import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -439,11 +441,44 @@ fun ProfileScreen(
 
                             HorizontalDivider(color = c.border, modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp))
 
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clickable { viewModel.setDohEnabled(!state.settings.dohEnabled) }
+                                    .padding(horizontal = 16.dp, vertical = 12.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(12.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Dns,
+                                    contentDescription = null,
+                                    tint = c.teal,
+                                    modifier = Modifier.size(20.dp)
+                                )
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = "DoH 加密解析加速",
+                                        color = c.textPrimary,
+                                        style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium)
+                                    )
+                                    Text(
+                                        text = "使用阿里 DoH 加速域名解析，失败自动回退系统 DNS",
+                                        color = c.textMuted,
+                                        style = MaterialTheme.typography.labelSmall
+                                    )
+                                }
+                                Switch(
+                                    checked = state.settings.dohEnabled,
+                                    onCheckedChange = { viewModel.setDohEnabled(it) }
+                                )
+                            }
+
+                            HorizontalDivider(color = c.border, modifier = Modifier.padding(horizontal = 16.dp))
+
                             SettingsActionRow(
                                 icon = Icons.Rounded.CleaningServices,
                                 iconTint = c.teal,
                                 title = "清理本地缓存",
-                                subtitle = "当前已缓存 ${state.cacheSummary}",
                                 onClick = { viewModel.clearAllCache() }
                             )
 
@@ -453,7 +488,6 @@ fun ProfileScreen(
                                 icon = Icons.Rounded.CheckCircle,
                                 iconTint = c.teal,
                                 title = "每日打卡",
-                                subtitle = "快捷跳转到个人空间打卡页面",
                                 onClick = onOpenDailyCheckIn
                             )
 
@@ -463,11 +497,6 @@ fun ProfileScreen(
                                 icon = Icons.Rounded.SystemUpdate,
                                 iconTint = c.orange,
                                 title = "检查更新",
-                                subtitle = if (state.isCheckingUpdate) {
-                                    "正在检查 GitHub 发布页..."
-                                } else {
-                                    "当前版本 v${BuildConfig.VERSION_NAME} · GitHub Releases"
-                                },
                                 onClick = { viewModel.checkForUpdate() }
                             )
 
@@ -477,7 +506,6 @@ fun ProfileScreen(
                                     icon = Icons.AutoMirrored.Rounded.Logout,
                                     iconTint = c.sticky,
                                     title = "退出登录并清除 Cookie",
-                                    subtitle = "清空本地会话和缓存内容",
                                     onClick = { showLogoutConfirm = true }
                                 )
                             }
@@ -581,7 +609,7 @@ private fun SettingsActionRow(
     icon: ImageVector,
     iconTint: Color,
     title: String,
-    subtitle: String,
+    subtitle: String? = null,
     onClick: () -> Unit
 ) {
     val c = MoeTheme.colors
@@ -613,13 +641,15 @@ private fun SettingsActionRow(
                 color = c.textPrimary,
                 style = MaterialTheme.typography.titleSmall
             )
-            Text(
-                text = subtitle,
-                color = c.textSecondary,
-                style = MaterialTheme.typography.bodySmall,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
+            if (!subtitle.isNullOrEmpty()) {
+                Text(
+                    text = subtitle,
+                    color = c.textSecondary,
+                    style = MaterialTheme.typography.bodySmall,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
         }
         Icon(
             imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,

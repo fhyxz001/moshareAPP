@@ -159,6 +159,8 @@ class ProfileViewModel(
 
     fun setViewMode(mode: ThreadViewMode) = prefs.setViewMode(mode)
 
+    fun setDohEnabled(enabled: Boolean) = prefs.setDohEnabled(enabled)
+
     fun clearAllCache() {
         repository.clearAllCache()
         _uiState.value = _uiState.value.copy(
@@ -196,10 +198,7 @@ class ProfileViewModel(
         viewModelScope.launch {
             val result = withContext(Dispatchers.IO) {
                 runCatching {
-                    val client = OkHttpClient.Builder()
-                        .connectTimeout(10, TimeUnit.SECONDS)
-                        .readTimeout(15, TimeUnit.SECONDS)
-                        .build()
+                    val client = cc.moeshare.app.MoeApp.instance.container.sharedHttpClient
                     fetchLatestRelease(client)
                 }
             }
