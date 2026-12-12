@@ -167,8 +167,6 @@ fun BoardsScreen(
                 }
 
                 val gridState = rememberLazyGridState()
-                var draggingFid by remember { mutableStateOf<String?>(null) }
-                var dragOffset by remember { mutableStateOf(Offset.Zero) }
 
                 LazyVerticalGrid(
                     state = gridState,
@@ -241,80 +239,18 @@ fun BoardsScreen(
                         }
                     }
 
-                    // Flattened Boards Grid (supports drag-and-drop in edit mode)
+                    // Flattened Boards Grid (supports hide/show in edit mode)
                     itemsIndexed(
                         items = visibleBoards,
                         key = { _, board -> board.fid }
                     ) { _, board ->
                         val isHidden = board.fid in settings.hiddenBoardIds
-                        val isDragging = draggingFid == board.fid
                         Box(
-                            modifier = Modifier
-                                .animateItem()
-                                .zIndex(if (isDragging) 1f else 0f)
-                                .graphicsLayer {
-                                    if (isDragging) {
-                                        translationX = dragOffset.x
-                                        translationY = dragOffset.y
-                                        scaleX = 1.06f
-                                        scaleY = 1.06f
-                                    } else if (isEditing && isHidden) {
-                                        alpha = 0.42f
-                                    }
+                            modifier = Modifier.graphicsLayer {
+                                if (isEditing && isHidden) {
+                                    alpha = 0.42f
                                 }
-                                .then(
-                                    if (isEditing) {
-                                        Modifier.pointerInput(board.fid, orderedBoards) {
-                                            detectDragGestures(
-                                                onDragStart = {
-                                                    draggingFid = board.fid
-                                                    dragOffset = Offset.Zero
-                                                },
-                                                onDragEnd = {
-                                                    draggingFid = null
-                                                    dragOffset = Offset.Zero
-                                                },
-                                                onDragCancel = {
-                                                    draggingFid = null
-                                                    dragOffset = Offset.Zero
-                                                },
-                                                onDrag = { change, dragAmount ->
-                                                    change.consume()
-                                                    dragOffset += dragAmount
-                                                    val currentInfo = gridState.layoutInfo.visibleItemsInfo
-                                                        .firstOrNull { it.key == board.fid } ?: return@detectDragGestures
-                                                    val centerX = currentInfo.offset.x + currentInfo.size.width / 2f + dragOffset.x
-                                                    val centerY = currentInfo.offset.y + currentInfo.size.height / 2f + dragOffset.y
-                                                    val targetInfo = gridState.layoutInfo.visibleItemsInfo.firstOrNull { item ->
-                                                        item.key != board.fid &&
-                                                            item.key is String &&
-                                                            centerX >= item.offset.x &&
-                                                            centerX <= item.offset.x + item.size.width &&
-                                                            centerY >= item.offset.y &&
-                                                            centerY <= item.offset.y + item.size.height
-                                                    }
-                                                    if (targetInfo != null) {
-                                                        val targetFid = targetInfo.key as String
-                                                        val fromIdx = orderedBoards.indexOfFirst { it.fid == board.fid }
-                                                        val toIdx = orderedBoards.indexOfFirst { it.fid == targetFid }
-                                                        if (fromIdx != -1 && toIdx != -1 && fromIdx != toIdx) {
-                                                            val next = orderedBoards.map { it.fid }.toMutableList()
-                                                            val moved = next.removeAt(fromIdx)
-                                                            next.add(toIdx, moved)
-                                                            prefs.setBoardOrder(next)
-                                                            dragOffset = Offset(
-                                                                dragOffset.x + (currentInfo.offset.x - targetInfo.offset.x),
-                                                                dragOffset.y + (currentInfo.offset.y - targetInfo.offset.y)
-                                                            )
-                                                        }
-                                                    }
-                                                }
-                                            )
-                                        }
-                                    } else {
-                                        Modifier
-                                    }
-                                )
+                            }
                         ) {
                             BoardCard(
                                 board = board,
@@ -516,7 +452,7 @@ fun BoardCard(
                 Spacer(modifier = Modifier.height(10.dp))
 
                 Text(
-                    text = shortBoardName(board.name),
+                    text = board.name,
                     color = c.textPrimary,
                     style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
                     maxLines = 2,
@@ -526,19 +462,6 @@ fun BoardCard(
             }
         }
     }
-}
-
-private fun shortBoardName(name: String): String = when {
-    name.contains("中文漫画原创") -> "中文漫画"
-    name.contains("中文实体") -> "中文实体"
-    name.contains("中文电子") -> "中文电子"
-    name.contains("外文综合") -> "外文分流"
-    name.contains("汉化连载") -> "汉化连载"
-    name.contains("漫画研讨") -> "漫画研讨"
-    name.contains("自由交流") -> "自由交流"
-    name.contains("坛娘相谈") -> "坛娘相谈"
-    name.length > 5 -> name.removeSuffix("区").take(5)
-    else -> name
 }
 
 private fun boardIconRes(fid: String): Int? = when (fid) {
