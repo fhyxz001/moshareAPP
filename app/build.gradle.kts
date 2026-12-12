@@ -21,9 +21,19 @@ android {
         }
     }
 
+    signingConfigs {
+        create("release") {
+            storeFile = file("moeshare-release.jks")
+            storePassword = System.getenv("MOESHARE_STORE_PASSWORD") ?: "moeshare123"
+            keyAlias = System.getenv("MOESHARE_KEY_ALIAS") ?: "moeshare"
+            keyPassword = System.getenv("MOESHARE_KEY_PASSWORD") ?: "moeshare123"
+        }
+    }
+
     buildTypes {
         release {
             isMinifyEnabled = false
+            signingConfig = signingConfigs.getByName("release")
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"
