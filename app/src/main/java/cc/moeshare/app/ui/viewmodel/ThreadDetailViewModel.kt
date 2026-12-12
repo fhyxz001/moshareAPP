@@ -18,12 +18,6 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.launch
 
-data class ConfirmBuyDialogState(
-    val message: String,
-    val formAction: String,
-    val formFields: Map<String, String>
-)
-
 data class ThreadDetailUiState(
     val tid: String = "",
     val fid: String = "",
@@ -40,7 +34,7 @@ data class ThreadDetailUiState(
     val isSubmittingReply: Boolean = false,
     val noticeMessage: String? = null,
     val challengeUrl: String? = null,
-    val confirmBuyDialog: ConfirmBuyDialogState? = null,
+    val confirmBuyDialog: PurchaseOutcome.NeedsConfirm? = null,
     val errorBuyDialog: String? = null,
     val toastMessage: String? = null
 )
@@ -153,6 +147,7 @@ class ThreadDetailViewModel(
             return
         }
         val st = _uiState.value
+        if (st.isPurchasing || st.confirmBuyDialog != null || st.isRefreshing) return
         _uiState.value = st.copy(isPurchasing = true)
         viewModelScope.launch {
             when (val outcome = repository.purchaseFloor(st.tid, post.pid, st.currentPage, st.verifyHash, post.buyActionUrl)) {
@@ -166,17 +161,13 @@ class ThreadDetailViewModel(
                 is PurchaseOutcome.NeedsConfirm -> {
                     _uiState.value = _uiState.value.copy(
                         isPurchasing = false,
-                        confirmBuyDialog = ConfirmBuyDialogState(
-                            message = outcome.message,
-                            formAction = outcome.formAction,
-                            formFields = outcome.formFields
-                        )
+                        confirmBuyDialog = outcome
                     )
                 }
                 is PurchaseOutcome.NeedsChallenge -> {
                     _uiState.value = _uiState.value.copy(
                         isPurchasing = false,
-                        challengeUrl = outcome.targetUrl
+                        errorBuyDialog = "购买需要安全验证。请打开原网页完成验证，返回后先刷新帖子查看购买状态。"
                     )
                 }
                 is PurchaseOutcome.Error -> {
@@ -194,7 +185,7 @@ class ThreadDetailViewModel(
         val st = _uiState.value
         _uiState.value = st.copy(confirmBuyDialog = null, isPurchasing = true)
         viewModelScope.launch {
-            when (val outcome = repository.confirmPurchase(st.tid, dlg.formAction, dlg.formFields, st.verifyHash)) {
+            when (val outcome = repository.confirmPurchase(st.tid, dlg.formAction, dlg.formFields, st.verifyHash, dlg.useGet)) {
                 is PurchaseOutcome.Unlocked -> {
                     _uiState.value = _uiState.value.copy(
                         isPurchasing = false,
@@ -205,7 +196,7 @@ class ThreadDetailViewModel(
                 is PurchaseOutcome.NeedsChallenge -> {
                     _uiState.value = _uiState.value.copy(
                         isPurchasing = false,
-                        challengeUrl = outcome.targetUrl
+                        errorBuyDialog = "购买需要安全验证。请打开原网页完成验证，返回后先刷新帖子查看购买状态。"
                     )
                 }
                 is PurchaseOutcome.NeedsConfirm -> {

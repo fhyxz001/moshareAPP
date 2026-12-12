@@ -129,7 +129,8 @@ data class BuyResponse(
     val status: BuyStatus,
     val message: String,
     val formAction: String = "",
-    val formFields: Map<String, String> = emptyMap()
+    val formFields: Map<String, String> = emptyMap(),
+    val useGet: Boolean = false
 )
 
 @Immutable

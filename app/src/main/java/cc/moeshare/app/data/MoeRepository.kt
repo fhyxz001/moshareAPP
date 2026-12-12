@@ -8,6 +8,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
+import okhttp3.HttpUrl.Companion.toHttpUrl
 import java.util.concurrent.ConcurrentHashMap
 
 sealed class RepoResult<out T> {
@@ -24,7 +25,8 @@ sealed class PurchaseOutcome {
     data class NeedsConfirm(
         val message: String,
         val formAction: String,
-        val formFields: Map<String, String>
+        val formFields: Map<String, String>,
+        val useGet: Boolean = false
     ) : PurchaseOutcome()
     data class NeedsChallenge(val targetUrl: String) : PurchaseOutcome()
     data class Error(val message: String) : PurchaseOutcome()
@@ -268,7 +270,13 @@ class MoeRepository(
             BuyStatus.NEEDS_CONFIRM -> PurchaseOutcome.NeedsConfirm(
                 message = parsed.message,
                 formAction = parsed.formAction,
-                formFields = parsed.formFields
+                formFields = parsed.formFields.toMutableMap().apply {
+                    // Keep the token used to obtain this dialog, not the stale one in the UI.
+                    if (verify.isNotEmpty() && this["verify"].isNullOrBlank() && !parsed.formAction.contains("verify=")) {
+                        put("verify", verify)
+                    }
+                },
+                useGet = parsed.useGet
             )
             BuyStatus.ERROR -> PurchaseOutcome.Error(parsed.message)
         }
@@ -278,7 +286,8 @@ class MoeRepository(
         tid: String,
         actionUrl: String,
         fields: Map<String, String>,
-        verifyHash: String
+        verifyHash: String,
+        useGet: Boolean = false
     ): PurchaseOutcome {
         val cleanAction = MoeParser.unescapeHtmlUrl(actionUrl)
         val mergedFields = fields.toMutableMap()
@@ -286,7 +295,13 @@ class MoeRepository(
         if (effectiveVerify.isNotEmpty() && mergedFields["verify"].isNullOrEmpty() && !cleanAction.contains("verify=")) {
             mergedFields["verify"] = effectiveVerify
         }
-        val res = network.postForm(cleanAction, mergedFields)
+        val res = if (useGet) {
+            val url = cleanAction.toHttpUrl().newBuilder()
+            mergedFields.forEach { (key, value) -> url.setQueryParameter(key, value) }
+            network.fetchHtml(url.setQueryParameter("nowtime", System.currentTimeMillis().toString()).build().toString())
+        } else {
+            network.postForm(cleanAction, mergedFields)
+        }
         if (res.needsChallenge) return PurchaseOutcome.NeedsChallenge(cleanAction)
         if (res.html.isEmpty()) return PurchaseOutcome.Error(res.error ?: "购买确认失败")
 

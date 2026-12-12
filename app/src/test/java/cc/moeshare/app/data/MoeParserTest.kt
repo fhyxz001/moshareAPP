@@ -223,6 +223,17 @@ class MoeParserTest {
     }
 
     @Test
+    fun purchaseKeepsFloorIdentifiersAndRejectsUnrelatedResponses() {
+        val action = "https://moeshare.cc/job.php?action=buytopic&tid=555&pid=tpc"
+        val dialog = MoeParser.parseBuyResponse("""<form action="job.php?action=buytopic" method="post">确认购买？</form>""", action)
+        assertEquals(mapOf("tid" to "555", "pid" to "tpc", "step" to "2"), dialog.formFields)
+        assertEquals(BuyStatus.ERROR, MoeParser.parseBuyResponse("Cookie 已失效", action).status)
+        assertEquals(BuyStatus.ERROR, MoeParser.parseBuyResponse("""<a href="job.php?action=buytopic&tid=444">购买</a>""", action).status)
+        val html = """<div class="read_t" id="readfloor_tpc"><div class="tpc_content"><blockquote>您已购买此隐藏内容，当前售价: 2 MB</blockquote></div></div>"""
+        assertEquals(false, MoeParser.parseThreadDetail(html, "555").posts.single().hasPayWall)
+    }
+
+    @Test
     fun parseSearchResultsPage_extractsPaginationAndPageUrls() {
         val html = """
             <html><body>

@@ -1,6 +1,7 @@
 package cc.moeshare.app.ui.screens
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -60,6 +61,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.painterResource
+import cc.moeshare.app.R
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -544,6 +548,7 @@ fun BoardCard(
                     .padding(horizontal = 10.dp, vertical = 14.dp),
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
+                val iconRes = remember(board.fid) { boardIconRes(board.fid) }
                 Box(
                     modifier = Modifier
                         .size(52.dp)
@@ -555,12 +560,21 @@ fun BoardCard(
                         ),
                     contentAlignment = Alignment.Center
                 ) {
-                    Icon(
-                        imageVector = visual.icon,
-                        contentDescription = board.name,
-                        tint = Color.White,
-                        modifier = Modifier.size(26.dp)
-                    )
+                    if (iconRes != null) {
+                        Image(
+                            painter = painterResource(id = iconRes),
+                            contentDescription = board.name,
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier.fillMaxSize()
+                        )
+                    } else {
+                        Icon(
+                            imageVector = visual.icon,
+                            contentDescription = board.name,
+                            tint = Color.White,
+                            modifier = Modifier.size(26.dp)
+                        )
+                    }
                 }
 
                 Spacer(modifier = Modifier.height(10.dp))
@@ -590,6 +604,22 @@ fun BoardCard(
             }
         }
     }
+}
+
+private fun boardIconRes(fid: String): Int? = when (fid) {
+    "4" -> R.drawable.ic_board_4
+    "5" -> R.drawable.ic_board_5
+    "6" -> R.drawable.ic_board_6
+    "7" -> R.drawable.ic_board_7
+    "9" -> R.drawable.ic_board_9
+    "16" -> R.drawable.ic_board_16
+    "22" -> R.drawable.ic_board_22
+    "33" -> R.drawable.ic_board_33
+    "34" -> R.drawable.ic_board_34
+    "35" -> R.drawable.ic_board_35
+    "42" -> R.drawable.ic_board_42
+    "46" -> R.drawable.ic_board_46
+    else -> null
 }
 
 private data class BoardVisualSpec(

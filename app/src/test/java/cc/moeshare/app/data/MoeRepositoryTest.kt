@@ -93,6 +93,42 @@ class MoeRepositoryTest {
     }
 
     @Test
+    fun purchaseConfirmationUsesRefreshedVerifyAndPostsOnce() = runTest {
+        val action = "https://moeshare.cc/pw_ajax.php?action=buy&tid=100&pid=tpc"
+        val net = FakeNetwork(onGet = { url ->
+            val html = when {
+                "read-htm" in url -> "<script>var uid=1, verifyhash='fresh';</script>"
+                "verify=fresh" in url -> """<ajax><![CDATA[<form action="javascript:;" method="post">确认购买？<input name="step" value="2"></form>]]></ajax>"""
+                else -> "非法请求"
+            }
+            FetchResult(html, url, 200, false)
+        }, onPost = { url, _ -> FetchResult("购买成功", url, 200, false) })
+        val repo = MoeRepository(net, FakePrefsStore(), MoeCache())
+        val dialog = repo.purchaseFloor("100", "tpc", 1, "old", action) as PurchaseOutcome.NeedsConfirm
+        assertTrue(net.postCalls.isEmpty())
+        val result = repo.confirmPurchase("100", dialog.formAction, dialog.formFields, "old", dialog.useGet)
+        assertTrue(result is PurchaseOutcome.Unlocked)
+        assertEquals(action to mapOf("step" to "2", "verify" to "fresh"), net.postCalls.single())
+    }
+
+    @Test
+    fun purchaseButtonWaitsForConfirmationAndPreservesServerParameters() = runTest {
+        val action = "https://moeshare.cc/job.php?action=buytopic&tid=100&pid=tpc"
+        val net = FakeNetwork(onGet = { url ->
+            val html = if ("step=2" in url) "积分不足\treload" else
+                """<ajax><![CDATA[确定购买？<input type="button" onclick="sendmsg('job.php?action=buytopic&amp;tid=100&amp;pid=tpc&amp;step=2', '', this.id)">]]></ajax>"""
+            FetchResult(html, url, 200, false)
+        })
+        val repo = MoeRepository(net, FakePrefsStore(), MoeCache())
+        val dialog = repo.purchaseFloor("100", "tpc", 1, "v1", action) as PurchaseOutcome.NeedsConfirm
+        assertEquals(1, net.getUrls.size)
+        val result = repo.confirmPurchase("100", dialog.formAction, dialog.formFields, "v1", dialog.useGet)
+        assertEquals(PurchaseOutcome.Error("积分不足"), result)
+        assertTrue(net.getUrls.last().startsWith("$action&step=2&verify=v1&"))
+        assertTrue(net.postCalls.isEmpty())
+    }
+
+    @Test
     fun loadPreviewForThread_returnsCachedImagesWithoutNetworkFetch() = runTest {
         val fetchCount = AtomicInteger(0)
         val cache = MoeCache().apply {

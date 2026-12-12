@@ -221,7 +221,9 @@ class WebSessionManager(
 
         if (ready) {
             val wvResult = fetchViaWebView(relPath, absUrl, method, fields)
-            if (wvResult.error == null && (wvResult.html.isNotEmpty() || wvResult.needsChallenge)) {
+            // An empty response or timeout does not mean the server did not charge the user.
+            val isPurchase = absUrl.contains("action=buy") || fields?.get("action")?.startsWith("buy") == true
+            if (isPurchase || (wvResult.error == null && (wvResult.html.isNotEmpty() || wvResult.needsChallenge))) {
                 return wvResult
             }
         }

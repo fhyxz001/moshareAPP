@@ -1,5 +1,6 @@
 package cc.moeshare.app.data
 
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import org.jsoup.Jsoup
 import org.jsoup.nodes.Document
 import org.jsoup.nodes.Element
@@ -16,7 +17,7 @@ object MoeParser {
     private val UID_REGEX = Regex("""(?:u/|uid=)(\d+)""")
     private val WINDID_REGEX = Regex("""var\s+windid\s*=\s*['"]([^'"]*)['"]""")
     private val WINDUID_REGEX = Regex("""var\s+winduid\s*=\s*['"]([^'"]*)['"]""")
-    private val VERIFY_REGEX = Regex("""var\s+verifyhash\s*=\s*['"]([^'"]*)['"]""")
+    private val VERIFY_REGEX = Regex("""\bverifyhash\s*=\s*['"]([^'"]*)['"]""", RegexOption.IGNORE_CASE)
     private val TOTAL_PAGE_REGEX = Regex("""共\s*(\d+)\s*页""")
     private val BUY_URL_REGEX = Regex("""(?:pw_ajax|job)\.php\?[^'"\s)]*action=buy[^'"\s)]*""")
     private val PRICE_HINT_REGEX = Regex("""(?:售价|需要)[：:\s]*([0-9]+\s*[a-zA-Z\u4e00-\u9fa5]+)""")
@@ -550,7 +551,8 @@ object MoeParser {
             val payEl = contentCopy.selectFirst("a[href*=\"action=buy\"], [onclick*=\"action=buy\"], [onclick*=\"buy\"]")
             val payQuote = contentCopy.select("blockquote, .blockquote, .quote, .tips").firstOrNull {
                 val t = it.text()
-                t.contains("售价") || t.contains("购买") || t.contains("隐藏的内容")
+                !t.contains("已购买") && !t.contains("已经购买") &&
+                    (t.contains("需要购买") || t.contains("购买后") || t.contains("当前售价"))
             }
             val rawPayUrl = (payEl?.let { el ->
                 val onclickAttr = el.attr("onclick")
@@ -633,8 +635,7 @@ object MoeParser {
 
                     if (isQuoteEl) {
                         val qText = node.text().trim()
-                        val isPayQuote = (payQuoteText != null && qText == payQuoteText) ||
-                            (qText.contains("隐藏") && (qText.contains("购买") || qText.contains("售价")))
+                        val isPayQuote = payQuoteText != null && qText == payQuoteText
                         if (isPayQuote) {
                             return
                         }
@@ -660,17 +661,16 @@ object MoeParser {
         return segments
     }
 
+    private fun isBuySuccess(message: String) = message.equals("ok", ignoreCase = true) ||
+        listOf("购买成功", "成功购买", "已经购买", "已购买", "操作完成", "操作成功").any { it in message }
+
     fun parseBuyResponse(raw: String, fallbackAction: String): BuyResponse {
         val inner = CDATA_REGEX.find(raw)?.groupValues?.getOrNull(1) ?: raw
         if (!inner.contains('<')) {
             val parts = inner.split('\t')
             val msg = parts.firstOrNull()?.trim().orEmpty()
             val action = parts.getOrNull(1)?.trim().orEmpty()
-            val isSuccess = action == "reload" ||
-                msg.contains("购买成功") ||
-                msg.contains("已经购买") ||
-                msg.contains("操作完成") ||
-                (msg.contains("ok", ignoreCase = true) && !msg.contains("错误"))
+            val isSuccess = isBuySuccess(msg) || (action == "reload" && msg.isBlank())
             return if (isSuccess) {
                 BuyResponse(BuyStatus.SUCCESS, msg.ifEmpty { "购买成功" })
             } else {
@@ -679,33 +679,61 @@ object MoeParser {
         }
 
         val doc = Jsoup.parse(inner, BASE_URL)
-        val form = doc.selectFirst("form")
-        if (form != null) {
-            val action = form.attr("action").takeIf { it.isNotEmpty() }
-                ?.let { resolveUrl(unescapeHtmlUrl(it)) } ?: fallbackAction
+        if (doc.selectFirst(".read_t, input[type=password]") != null) {
+            return BuyResponse(BuyStatus.ERROR, "请刷新帖子查看购买状态，或打开原网页确认登录状态")
+        }
+        val form = doc.selectFirst("form[action*=action=buy], form:has(input[name=action][value^=buy])")
+            ?: doc.selectFirst("form:not([action]), form[action=''], form[action^=javascript:], form[action='#']")
+        val control = (form ?: doc.body()).select("[onclick], a[href], form[onsubmit]").firstNotNullOfOrNull { el ->
+            val script = el.attr("onsubmit").ifBlank { el.attr("onclick") }.ifBlank { el.attr("href") }
+            BUY_URL_REGEX.find(script)?.value?.let { url ->
+                resolveUrl(unescapeHtmlUrl(url)) to !script.contains("ajax.send", ignoreCase = true)
+            }
+        }
+        if (form != null || control != null) {
+            val formUrl = form?.attr("action").orEmpty().trim()
+            val action = control?.first ?: when {
+                formUrl.isBlank() || formUrl == "#" || formUrl.startsWith("javascript:", true) -> fallbackAction
+                formUrl.startsWith("?") -> fallbackAction.substringBefore('?') + formUrl
+                else -> resolveUrl(unescapeHtmlUrl(formUrl))
+            }
+            val target = action.toHttpUrlOrNull()
+            if (target == null || target.scheme != "https" || target.host != "moeshare.cc" ||
+                target.encodedPath !in setOf("/pw_ajax.php", "/job.php")) {
+                return BuyResponse(BuyStatus.ERROR, "无法识别购买地址，请前往原网页确认")
+            }
             val fields = mutableMapOf<String, String>()
-            for (input in form.select("input[name]")) {
+            for (input in (form ?: doc.body()).select("input[name]:not([disabled])")) {
                 val name = input.attr("name")
                 val type = input.attr("type").lowercase()
                 if (type == "submit" || type == "button" || type == "reset" || type == "image" || name.isEmpty()) continue
                 if ((type == "radio" || type == "checkbox") && !input.hasAttr("checked")) continue
                 fields[name] = input.attr("value")
             }
-            if (!fields.containsKey("step")) fields["step"] = "2"
+            // Some forms only supply step; the identifiers are on the original purchase URL.
+            val original = fallbackAction.toHttpUrlOrNull()
+            for (key in listOf("action", "tid", "pid")) {
+                val expected = original?.queryParameter(key) ?: continue
+                val supplied = listOfNotNull(target.queryParameter(key), fields[key])
+                if (key != "action" && supplied.any { it != expected }) {
+                    return BuyResponse(BuyStatus.ERROR, "购买目标与当前楼层不一致，请刷新帖子")
+                }
+                if (supplied.isEmpty()) fields[key] = expected
+            }
+            val useGet = form?.attr("method")?.equals("get", true) ?: (control?.second == true)
+            if (form != null && "step" !in fields && target.queryParameter("step") == null) fields["step"] = "2"
             val promptText = doc.body().text().trim().ifEmpty { "确认购买此帖隐藏内容？" }
             return BuyResponse(
                 status = BuyStatus.NEEDS_CONFIRM,
                 message = promptText,
                 formAction = action,
-                formFields = fields
+                formFields = fields,
+                useGet = useGet
             )
         }
 
         val text = doc.body().text().trim()
-        val isSuccess = text.contains("购买成功") ||
-            text.contains("已经购买") ||
-            text.contains("操作完成") ||
-            (text.contains("ok", ignoreCase = true) && !text.contains("错误"))
+        val isSuccess = isBuySuccess(text)
         return if (isSuccess) {
             BuyResponse(BuyStatus.SUCCESS, text.ifEmpty { "购买成功" })
         } else {
