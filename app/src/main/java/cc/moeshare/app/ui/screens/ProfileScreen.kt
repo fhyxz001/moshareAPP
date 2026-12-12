@@ -367,6 +367,19 @@ fun ProfileScreen(
                                         ) {
                                             Text("登录", style = MaterialTheme.typography.labelMedium)
                                         }
+                                    } else {
+                                        Spacer(modifier = Modifier.width(8.dp))
+                                        Button(
+                                            onClick = onOpenDailyCheckIn,
+                                            colors = ButtonDefaults.buttonColors(
+                                                containerColor = c.teal,
+                                                contentColor = Color.White
+                                            ),
+                                            shape = RoundedCornerShape(10.dp),
+                                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
+                                        ) {
+                                            Text("每日打卡", style = MaterialTheme.typography.labelMedium)
+                                        }
                                     }
                                 }
                             }
@@ -539,15 +552,6 @@ fun ProfileScreen(
                                 iconTint = c.teal,
                                 title = "清理本地缓存",
                                 onClick = { viewModel.clearAllCache() }
-                            )
-
-                            HorizontalDivider(color = c.border, modifier = Modifier.padding(horizontal = 16.dp))
-
-                            SettingsActionRow(
-                                icon = Icons.Rounded.CheckCircle,
-                                iconTint = c.teal,
-                                title = "每日打卡",
-                                onClick = onOpenDailyCheckIn
                             )
 
                             HorizontalDivider(color = c.border, modifier = Modifier.padding(horizontal = 16.dp))
