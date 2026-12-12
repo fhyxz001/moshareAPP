@@ -32,6 +32,7 @@ import androidx.compose.material.icons.rounded.Bookmark
 import androidx.compose.material.icons.rounded.CalendarMonth
 import androidx.compose.material.icons.rounded.CleaningServices
 import androidx.compose.material.icons.rounded.Dns
+import androidx.compose.material.icons.rounded.Public
 import androidx.compose.material.icons.rounded.Cookie
 import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.ImageSearch
@@ -49,6 +50,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
@@ -95,6 +97,7 @@ fun ProfileScreen(
 
     var showImportCookie by remember { mutableStateOf(false) }
     var showLogoutConfirm by remember { mutableStateOf(false) }
+    var showProxyDialog by remember { mutableStateOf(false) }
 
     LaunchedEffect(state.toastMessage) {
         val msg = state.toastMessage
@@ -102,6 +105,52 @@ fun ProfileScreen(
             Toast.makeText(ctx, msg, Toast.LENGTH_SHORT).show()
             viewModel.consumeToast()
         }
+    }
+
+    if (showProxyDialog) {
+        var proxyInput by remember(state.settings.proxyAddress) {
+            mutableStateOf(state.settings.proxyAddress)
+        }
+        AlertDialog(
+            onDismissRequest = { showProxyDialog = false },
+            title = { Text("HTTP 代理设置") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        text = "输入局域网或本地 HTTP 代理地址（格式 IP:端口），留空则直连。",
+                        color = c.textSecondary,
+                        style = MaterialTheme.typography.bodySmall
+                    )
+                    OutlinedTextField(
+                        value = proxyInput,
+                        onValueChange = { proxyInput = it },
+                        placeholder = { Text("例如 192.168.1.13:7890") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        viewModel.setProxyAddress(proxyInput)
+                        showProxyDialog = false
+                    }
+                ) {
+                    Text("保存")
+                }
+            },
+            dismissButton = {
+                TextButton(
+                    onClick = {
+                        viewModel.setProxyAddress("")
+                        showProxyDialog = false
+                    }
+                ) {
+                    Text("清除")
+                }
+            }
+        )
     }
 
     if (showImportCookie) {
@@ -472,6 +521,16 @@ fun ProfileScreen(
                                     onCheckedChange = { viewModel.setDohEnabled(it) }
                                 )
                             }
+
+                            HorizontalDivider(color = c.border, modifier = Modifier.padding(horizontal = 16.dp))
+
+                            SettingsActionRow(
+                                icon = Icons.Rounded.Public,
+                                iconTint = c.teal,
+                                title = "HTTP 代理",
+                                subtitle = state.settings.proxyAddress.ifEmpty { "未配置（直连）" },
+                                onClick = { showProxyDialog = true }
+                            )
 
                             HorizontalDivider(color = c.border, modifier = Modifier.padding(horizontal = 16.dp))
 

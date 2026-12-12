@@ -32,7 +32,12 @@ import androidx.compose.material.icons.rounded.FolderZip
 import androidx.compose.material.icons.rounded.Forum
 import androidx.compose.material.icons.rounded.LocalLibrary
 import androidx.compose.material.icons.rounded.Lock
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowLeft
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
+import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.LockOpen
+import androidx.compose.material.icons.rounded.Visibility
+import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.material.icons.rounded.Movie
 import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material.icons.rounded.PhotoLibrary
@@ -50,6 +55,10 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
@@ -90,6 +99,24 @@ fun BoardsScreen(
 ) {
     val c = MoeTheme.colors
     val state by viewModel.uiState.collectAsState()
+    val prefs = cc.moeshare.app.MoeApp.instance.container.prefs
+    val settings by prefs.settings.collectAsState()
+    var isEditing by remember { mutableStateOf(false) }
+
+    val orderedBoards = remember(state.categories, settings.boardOrder) {
+        val all = state.categories.flatMap { it.boards }.distinctBy { it.fid }
+        if (settings.boardOrder.isEmpty()) {
+            all
+        } else {
+            val byId = all.associateBy { it.fid }
+            val ordered = settings.boardOrder.mapNotNull { byId[it] }
+            val remaining = all.filterNot { it.fid in settings.boardOrder }
+            ordered + remaining
+        }
+    }
+    val visibleBoards = remember(orderedBoards, settings.hiddenBoardIds, isEditing) {
+        if (isEditing) orderedBoards else orderedBoards.filterNot { it.fid in settings.hiddenBoardIds }
+    }
 
     Column(
         modifier = Modifier
@@ -97,6 +124,28 @@ fun BoardsScreen(
             .background(c.bg)
             .statusBarsPadding()
     ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 14.dp, vertical = 4.dp),
+            horizontalArrangement = Arrangement.End,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            TextButton(onClick = { isEditing = !isEditing }) {
+                Icon(
+                    imageVector = Icons.Rounded.Edit,
+                    contentDescription = null,
+                    modifier = Modifier.size(16.dp),
+                    tint = if (isEditing) c.orange else c.textSecondary
+                )
+                Spacer(modifier = Modifier.width(4.dp))
+                Text(
+                    text = if (isEditing) "完成" else "编辑",
+                    color = if (isEditing) c.orange else c.textSecondary,
+                    style = MaterialTheme.typography.labelLarge
+                )
+            }
+        }
         PullToRefreshBox(
             isRefreshing = state.isRefreshing,
             onRefresh = { viewModel.refresh() },
@@ -177,56 +226,107 @@ fun BoardsScreen(
                         }
                     }
 
-                    // Categorized Boards
-                    for (category in state.categories) {
-                        item(key = "cat_${category.id}") {
-                            Row(
-                                modifier = Modifier.padding(top = 8.dp, bottom = 2.dp, start = 2.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(8.dp)
-                            ) {
-                                Box(
-                                    modifier = Modifier
-                                        .width(4.dp)
-                                        .height(17.dp)
-                                        .clip(RoundedCornerShape(999.dp))
-                                        .background(if (category.id == "8") c.teal else c.orange)
-                                )
-                                Text(
-                                    text = category.title,
-                                    color = c.textPrimary,
-                                    style = MaterialTheme.typography.titleMedium,
-                                    modifier = Modifier.weight(1f)
-                                )
-                                Text(
-                                    text = "${category.boards.size} 个版块",
-                                    color = c.textMuted,
-                                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Normal)
-                                )
-                            }
-                        }
-
-                        val chunked = category.boards.chunked(columns)
-                        items(
-                            count = chunked.size,
-                            key = { rowIdx -> "row_${category.id}_$rowIdx" }
-                        ) { rowIdx ->
-                            val rowBoards = chunked[rowIdx]
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(10.dp)
-                            ) {
-                                for (board in rowBoards) {
+                    // Flattened Boards Grid
+                    val chunked = visibleBoards.chunked(columns)
+                    items(
+                        count = chunked.size,
+                        key = { rowIdx -> "flat_row_$rowIdx" }
+                    ) { rowIdx ->
+                        val rowBoards = chunked[rowIdx]
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            for (board in rowBoards) {
+                                val idx = orderedBoards.indexOfFirst { it.fid == board.fid }
+                                val isHidden = board.fid in settings.hiddenBoardIds
+                                Box(modifier = Modifier.weight(1f)) {
                                     BoardCard(
                                         board = board,
-                                        isGeneralCategory = category.id == "8",
-                                        onClick = { onBoardClick(board) },
-                                        modifier = Modifier.weight(1f)
+                                        isGeneralCategory = board.fid in setOf("7", "9", "16"),
+                                        onClick = {
+                                            if (isEditing) {
+                                                prefs.toggleBoardHidden(board.fid)
+                                            } else {
+                                                onBoardClick(board)
+                                            }
+                                        },
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .then(
+                                                if (isEditing && isHidden) {
+                                                    Modifier.graphicsLayer { alpha = 0.42f }
+                                                } else {
+                                                    Modifier
+                                                }
+                                            )
                                     )
+                                    if (isEditing) {
+                                        IconButton(
+                                            onClick = { prefs.toggleBoardHidden(board.fid) },
+                                            modifier = Modifier
+                                                .align(Alignment.TopStart)
+                                                .size(30.dp)
+                                        ) {
+                                            Icon(
+                                                imageVector = if (isHidden) Icons.Rounded.VisibilityOff else Icons.Rounded.Visibility,
+                                                contentDescription = if (isHidden) "显示" else "隐藏",
+                                                tint = if (isHidden) c.textMuted else c.teal,
+                                                modifier = Modifier.size(16.dp)
+                                            )
+                                        }
+                                        Row(
+                                            modifier = Modifier
+                                                .align(Alignment.BottomCenter)
+                                                .padding(bottom = 2.dp),
+                                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                        ) {
+                                            IconButton(
+                                                onClick = {
+                                                    if (idx > 0) {
+                                                        val next = orderedBoards.map { it.fid }.toMutableList()
+                                                        val tmp = next[idx - 1]
+                                                        next[idx - 1] = next[idx]
+                                                        next[idx] = tmp
+                                                        prefs.setBoardOrder(next)
+                                                    }
+                                                },
+                                                enabled = idx > 0,
+                                                modifier = Modifier.size(26.dp)
+                                            ) {
+                                                Icon(
+                                                    imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowLeft,
+                                                    contentDescription = "前移",
+                                                    tint = if (idx > 0) c.textPrimary else c.textMuted.copy(alpha = 0.35f),
+                                                    modifier = Modifier.size(18.dp)
+                                                )
+                                            }
+                                            IconButton(
+                                                onClick = {
+                                                    if (idx in 0 until orderedBoards.lastIndex) {
+                                                        val next = orderedBoards.map { it.fid }.toMutableList()
+                                                        val tmp = next[idx + 1]
+                                                        next[idx + 1] = next[idx]
+                                                        next[idx] = tmp
+                                                        prefs.setBoardOrder(next)
+                                                    }
+                                                },
+                                                enabled = idx in 0 until orderedBoards.lastIndex,
+                                                modifier = Modifier.size(26.dp)
+                                            ) {
+                                                Icon(
+                                                    imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+                                                    contentDescription = "后移",
+                                                    tint = if (idx in 0 until orderedBoards.lastIndex) c.textPrimary else c.textMuted.copy(alpha = 0.35f),
+                                                    modifier = Modifier.size(18.dp)
+                                                )
+                                            }
+                                        }
+                                    }
                                 }
-                                repeat(columns - rowBoards.size) {
-                                    Spacer(modifier = Modifier.weight(1f))
-                                }
+                            }
+                            repeat(columns - rowBoards.size) {
+                                Spacer(modifier = Modifier.weight(1f))
                             }
                         }
                     }
@@ -401,30 +501,29 @@ fun BoardCard(
                 Spacer(modifier = Modifier.height(10.dp))
 
                 Text(
-                    text = board.name,
+                    text = shortBoardName(board.name),
                     color = c.textPrimary,
                     style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                     textAlign = TextAlign.Center
                 )
-
-                Spacer(modifier = Modifier.height(3.dp))
-
-                Text(
-                    text = board.description.ifEmpty { "点击进入" },
-                    color = c.textMuted,
-                    style = MaterialTheme.typography.labelSmall.copy(
-                        fontSize = 10.sp,
-                        fontWeight = FontWeight.Normal
-                    ),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    textAlign = TextAlign.Center
-                )
             }
         }
     }
+}
+
+private fun shortBoardName(name: String): String = when {
+    name.contains("中文漫画原创") -> "中文漫画"
+    name.contains("中文实体") -> "中文实体"
+    name.contains("中文电子") -> "中文电子"
+    name.contains("外文综合") -> "外文分流"
+    name.contains("汉化连载") -> "汉化连载"
+    name.contains("漫画研讨") -> "漫画研讨"
+    name.contains("自由交流") -> "自由交流"
+    name.contains("坛娘相谈") -> "坛娘相谈"
+    name.length > 5 -> name.removeSuffix("区").take(5)
+    else -> name
 }
 
 private fun boardIconRes(fid: String): Int? = when (fid) {

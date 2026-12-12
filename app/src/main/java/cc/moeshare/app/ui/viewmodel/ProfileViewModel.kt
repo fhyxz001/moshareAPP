@@ -161,6 +161,8 @@ class ProfileViewModel(
 
     fun setDohEnabled(enabled: Boolean) = prefs.setDohEnabled(enabled)
 
+    fun setProxyAddress(address: String) = prefs.setProxyAddress(address)
+
     fun clearAllCache() {
         repository.clearAllCache()
         _uiState.value = _uiState.value.copy(

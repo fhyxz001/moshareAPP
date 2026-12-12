@@ -242,32 +242,32 @@ fun ThreadWaterfallCard(
                                     resolvedRatio = (w.toFloat() / h.toFloat()).coerceIn(0.62f, 1.48f)
                                 }
                             },
-                            loading = {
-                                ShimmerBox(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .aspectRatio(placeholderRatio),
-                                    shape = RoundedCornerShape(topStart = 16.dp, topEnd = 16.dp)
-                                )
-                            },
-                            error = {
-                                LaunchedEffect(Unit) { imageFailed = true }
-                                TypographicFallbackTile(item = item)
-                            },
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .aspectRatio(resolvedRatio)
-                                .clip(RoundedCornerShape(topStart = 16.dp, topEnd = 16.dp))
-                        )
-                    }
-                    !coverChecked && !item.isAnnouncement -> {
-                        ShimmerBox(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .aspectRatio(placeholderRatio),
-                            shape = RoundedCornerShape(topStart = 16.dp, topEnd = 16.dp)
-                        )
-                    }
+                                loading = {
+                                    ShimmerBox(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .aspectRatio(placeholderRatio),
+                                        shape = RoundedCornerShape(16.dp)
+                                    )
+                                },
+                                error = {
+                                    LaunchedEffect(Unit) { imageFailed = true }
+                                    TypographicFallbackTile(item = item)
+                                },
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .aspectRatio(resolvedRatio)
+                                    .clip(RoundedCornerShape(16.dp))
+                            )
+                        }
+                        !coverChecked && !item.isAnnouncement -> {
+                            ShimmerBox(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .aspectRatio(placeholderRatio),
+                                shape = RoundedCornerShape(16.dp)
+                            )
+                        }
                     else -> {
                         TypographicFallbackTile(item = item)
                     }
@@ -314,76 +314,29 @@ fun ThreadWaterfallCard(
                         )
                     }
                 }
-            }
-
-            Column(
-                modifier = Modifier.padding(horizontal = 11.dp, vertical = 10.dp),
-                verticalArrangement = Arrangement.spacedBy(6.dp)
-            ) {
-                val subTag = item.categoryTag.ifEmpty { item.boardName }
-                if (subTag.isNotEmpty()) {
-                    MoePillBadge(
-                        text = subTag,
-                        containerColor = c.tealSoft,
-                        contentColor = c.teal
-                    )
-                }
-
-                Text(
-                    text = item.title,
-                    color = c.textPrimary,
-                    style = MaterialTheme.typography.titleSmall.copy(lineHeight = 19.sp),
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis
-                )
-
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    val authorName = item.author.ifEmpty { "MoeShare" }
-                    val initial = authorName.firstOrNull()?.uppercaseChar()?.toString() ?: "M"
-                    Box(
-                        modifier = Modifier
-                            .size(18.dp)
-                            .clip(CircleShape)
-                            .background(c.orangeSoft),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Text(
-                            text = initial,
-                            color = c.orange,
-                            fontSize = 9.5.sp,
-                            fontWeight = FontWeight.Bold
+                // Bottom gradient overlay with white title
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.BottomCenter)
+                        .fillMaxWidth()
+                        .background(
+                            androidx.compose.ui.graphics.Brush.verticalGradient(
+                                colors = listOf(Color.Transparent, Color(0xCC000000))
+                            )
                         )
-                    }
-                    Spacer(modifier = Modifier.width(5.dp))
+                        .padding(start = 10.dp, end = 10.dp, top = 22.dp, bottom = 8.dp)
+                ) {
                     Text(
-                        text = authorName,
-                        color = c.textSecondary,
-                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Normal),
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f)
+                        text = item.title,
+                        color = Color.White,
+                        style = MaterialTheme.typography.labelMedium.copy(
+                            fontSize = 12.sp,
+                            lineHeight = 16.sp,
+                            fontWeight = FontWeight.Medium
+                        ),
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis
                     )
-                    if (item.replies.isNotEmpty() && item.replies != "0") {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(2.dp)
-                        ) {
-                            Icon(
-                                imageVector = Icons.Outlined.ChatBubbleOutline,
-                                contentDescription = null,
-                                tint = c.textMuted,
-                                modifier = Modifier.size(11.dp)
-                            )
-                            Text(
-                                text = item.replies,
-                                color = c.textMuted,
-                                style = MaterialTheme.typography.labelSmall
-                            )
-                        }
-                    }
                 }
             }
         }

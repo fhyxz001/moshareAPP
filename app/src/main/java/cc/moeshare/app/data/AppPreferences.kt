@@ -10,7 +10,10 @@ import org.json.JSONObject
 data class UserSettings(
     val themeMode: ThemeMode = ThemeMode.SYSTEM,
     val viewMode: ThreadViewMode = ThreadViewMode.WATERFALL,
-    val dohEnabled: Boolean = true
+    val dohEnabled: Boolean = true,
+    val proxyAddress: String = "",
+    val boardOrder: List<String> = emptyList(),
+    val hiddenBoardIds: Set<String> = emptySet()
 )
 
 interface MoePrefsStore {
@@ -29,6 +32,9 @@ class AppPreferences(context: Context) : MoePrefsStore {
         private const val KEY_LEGACY_DARK_MODE = "ui_dark_mode_v2"
         private const val KEY_WATERFALL_MODE = "thread_waterfall_mode_v2"
         private const val KEY_DOH_ENABLED = "network_doh_enabled_v1"
+        private const val KEY_PROXY_ADDRESS = "network_proxy_address_v1"
+        private const val KEY_BOARD_ORDER = "board_order_v1"
+        private const val KEY_HIDDEN_BOARDS = "hidden_boards_v1"
         private const val KEY_SEARCH_HISTORY = "search_history_json"
         private const val KEY_BOOKMARKS = "bookmarks_json"
         private const val KEY_HISTORY = "reading_history_json"
@@ -62,11 +68,26 @@ class AppPreferences(context: Context) : MoePrefsStore {
 
         val waterfall = prefs.getBoolean(KEY_WATERFALL_MODE, true)
         val dohEnabled = prefs.getBoolean(KEY_DOH_ENABLED, true)
+        val proxyAddress = prefs.getString(KEY_PROXY_ADDRESS, "").orEmpty().trim()
+        val boardOrder = prefs.getString(KEY_BOARD_ORDER, "")
+            .orEmpty()
+            .split(",")
+            .map { it.trim() }
+            .filter { it.isNotEmpty() }
+        val hiddenBoardIds = prefs.getString(KEY_HIDDEN_BOARDS, "")
+            .orEmpty()
+            .split(",")
+            .map { it.trim() }
+            .filter { it.isNotEmpty() }
+            .toSet()
 
         return UserSettings(
             themeMode = themeMode,
             viewMode = if (waterfall) ThreadViewMode.WATERFALL else ThreadViewMode.LIST,
-            dohEnabled = dohEnabled
+            dohEnabled = dohEnabled,
+            proxyAddress = proxyAddress,
+            boardOrder = boardOrder,
+            hiddenBoardIds = hiddenBoardIds
         )
     }
 
@@ -83,6 +104,26 @@ class AppPreferences(context: Context) : MoePrefsStore {
     fun setDohEnabled(enabled: Boolean) {
         prefs.edit().putBoolean(KEY_DOH_ENABLED, enabled).apply()
         _settings.value = _settings.value.copy(dohEnabled = enabled)
+    }
+
+    fun setProxyAddress(address: String) {
+        val clean = address.trim()
+        prefs.edit().putString(KEY_PROXY_ADDRESS, clean).apply()
+        _settings.value = _settings.value.copy(proxyAddress = clean)
+    }
+
+    fun setBoardOrder(order: List<String>) {
+        prefs.edit().putString(KEY_BOARD_ORDER, order.joinToString(",")).apply()
+        _settings.value = _settings.value.copy(boardOrder = order)
+    }
+
+    fun toggleBoardHidden(fid: String) {
+        val next = _settings.value.hiddenBoardIds.toMutableSet()
+        if (!next.add(fid)) {
+            next.remove(fid)
+        }
+        prefs.edit().putString(KEY_HIDDEN_BOARDS, next.joinToString(",")).apply()
+        _settings.value = _settings.value.copy(hiddenBoardIds = next)
     }
 
     fun getSavedCookieRaw(): String = prefs.getString(KEY_COOKIE, "").orEmpty()
