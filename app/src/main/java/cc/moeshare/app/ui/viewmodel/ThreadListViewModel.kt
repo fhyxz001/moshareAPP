@@ -67,15 +67,6 @@ class ThreadListViewModel(
                     loadPage(_uiState.value.currentPage, showSkeleton = false)
                 }
         }
-        viewModelScope.launch {
-            prefs.settings
-                .map { Triple(it.bangumiEnabled, it.bangumiApiBase, it.bangumiToken) }
-                .distinctUntilChanged()
-                .drop(1)
-                .collect {
-                    _uiState.value = _uiState.value.copy(coverMap = emptyMap(), checkedTids = emptySet())
-                }
-        }
     }
 
     fun selectFilter(filterUrl: String) {

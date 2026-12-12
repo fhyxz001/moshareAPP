@@ -564,7 +564,7 @@ object MoeParser {
             val payHint = payQuote?.text()?.let { PRICE_HINT_REGEX.find(it)?.groupValues?.getOrNull(1) }.orEmpty()
             val buyActionUrl = when {
                 rawPayUrl != null -> resolveUrl(rawPayUrl)
-                hasPayWall -> resolveUrl("pw_ajax.php?action=buy&tid=$tid&pid=$pid")
+                hasPayWall -> resolveUrl("job.php?action=buytopic&tid=$tid&pid=$pid&type=buy")
                 else -> null
             }
 
@@ -662,6 +662,22 @@ object MoeParser {
 
     fun parseBuyResponse(raw: String, fallbackAction: String): BuyResponse {
         val inner = CDATA_REGEX.find(raw)?.groupValues?.getOrNull(1) ?: raw
+        if (!inner.contains('<')) {
+            val parts = inner.split('\t')
+            val msg = parts.firstOrNull()?.trim().orEmpty()
+            val action = parts.getOrNull(1)?.trim().orEmpty()
+            val isSuccess = action == "reload" ||
+                msg.contains("购买成功") ||
+                msg.contains("已经购买") ||
+                msg.contains("操作完成") ||
+                (msg.contains("ok", ignoreCase = true) && !msg.contains("错误"))
+            return if (isSuccess) {
+                BuyResponse(BuyStatus.SUCCESS, msg.ifEmpty { "购买成功" })
+            } else {
+                BuyResponse(BuyStatus.ERROR, msg.ifEmpty { "购买失败，请检查积分或前往原网页确认" })
+            }
+        }
+
         val doc = Jsoup.parse(inner, BASE_URL)
         val form = doc.selectFirst("form")
         if (form != null) {

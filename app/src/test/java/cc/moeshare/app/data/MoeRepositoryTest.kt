@@ -93,27 +93,25 @@ class MoeRepositoryTest {
     }
 
     @Test
-    fun loadPreviewForThread_deduplicatesBangumiLookupForSameKeyword() = runTest {
-        val lookupCount = AtomicInteger(0)
+    fun loadPreviewForThread_deduplicatesInflightRequestsForSameTid() = runTest {
+        val fetchCount = AtomicInteger(0)
         val repo = MoeRepository(
-            network = FakeNetwork(onGet = { FetchResult("", it, 200, false) }),
+            network = FakeNetwork(onGet = { url ->
+                fetchCount.incrementAndGet()
+                FetchResult("", url, 200, false)
+            }),
             prefs = FakePrefsStore(),
-            cache = MoeCache(),
-            posterLookup = { kw, _, _ ->
-                lookupCount.incrementAndGet()
-                "https://lain.bgm.tv/$kw.jpg"
-            }
+            cache = MoeCache()
         )
 
         val t1 = ThreadItem(tid = "1", title = "[汉化] 迷宫饭 Vol.01", url = "")
-        val t2 = ThreadItem(tid = "2", title = "[自扫] 迷宫饭 Vol.02", url = "")
 
         val d1 = async { repo.loadPreviewForThread(t1) }
-        val d2 = async { repo.loadPreviewForThread(t2) }
+        val d2 = async { repo.loadPreviewForThread(t1) }
 
-        assertEquals(listOf("https://lain.bgm.tv/迷宫饭.jpg"), d1.await())
-        assertEquals(listOf("https://lain.bgm.tv/迷宫饭.jpg"), d2.await())
-        assertEquals(1, lookupCount.get())
+        assertEquals(emptyList<String>(), d1.await())
+        assertEquals(emptyList<String>(), d2.await())
+        assertEquals(1, fetchCount.get())
     }
 
     @Test

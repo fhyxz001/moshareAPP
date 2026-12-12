@@ -42,7 +42,6 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import cc.moeshare.app.AppContainer
 import cc.moeshare.app.data.ThreadViewMode
 import cc.moeshare.app.ui.screens.BoardsScreen
-import cc.moeshare.app.ui.screens.DiscoverScreen
 import cc.moeshare.app.ui.screens.ImageViewerScreen
 import cc.moeshare.app.ui.screens.ProfileScreen
 import cc.moeshare.app.ui.screens.SavedThreadsScreen
@@ -51,7 +50,6 @@ import cc.moeshare.app.ui.screens.ThreadDetailScreen
 import cc.moeshare.app.ui.screens.ThreadListScreen
 import cc.moeshare.app.ui.theme.MoeTheme
 import cc.moeshare.app.ui.viewmodel.BoardsViewModel
-import cc.moeshare.app.ui.viewmodel.DiscoverViewModel
 import cc.moeshare.app.ui.viewmodel.ProfileViewModel
 import cc.moeshare.app.ui.viewmodel.SearchViewModel
 import cc.moeshare.app.ui.viewmodel.ThreadDetailViewModel
@@ -229,10 +227,6 @@ private fun HomeTabsContainer(
         viewModelStoreOwner = homeOwner,
         factory = remember { BoardsViewModel.Factory(container.repository, container.session) }
     )
-    val discoverVm: DiscoverViewModel = viewModel(
-        viewModelStoreOwner = homeOwner,
-        factory = remember { DiscoverViewModel.Factory(container.repository, container.session, container.prefs) }
-    )
     val searchVm: SearchViewModel = viewModel(
         viewModelStoreOwner = homeOwner,
         factory = remember { SearchViewModel.Factory(container.repository, container.prefs) }
@@ -261,16 +255,6 @@ private fun HomeTabsContainer(
                             } else {
                                 onOpenLogin()
                             }
-                        },
-                        onOpenWebClick = onOpenWeb
-                    )
-
-                    HomeTab.DISCOVER -> DiscoverScreen(
-                        viewModel = discoverVm,
-                        viewMode = viewMode,
-                        onToggleViewMode = onToggleViewMode,
-                        onThreadClick = { item ->
-                            onOpenThread(item.tid, item.title, item.boardName)
                         },
                         onOpenWebClick = onOpenWeb
                     )
@@ -305,7 +289,6 @@ private fun HomeTabsContainer(
         ) {
             val navItems = listOf(
                 Triple(HomeTab.BOARDS, Icons.Rounded.Dashboard, Icons.Outlined.Dashboard),
-                Triple(HomeTab.DISCOVER, Icons.Rounded.Bolt, Icons.Outlined.Bolt),
                 Triple(HomeTab.SEARCH, Icons.Rounded.Search, Icons.Outlined.Search),
                 Triple(HomeTab.PROFILE, Icons.Rounded.Person, Icons.Outlined.Person)
             )

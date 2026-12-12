@@ -1,7 +1,6 @@
 package cc.moeshare.app.data
 
 import android.content.Context
-import cc.moeshare.app.net.BangumiClient
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -10,10 +9,7 @@ import org.json.JSONObject
 
 data class UserSettings(
     val themeMode: ThemeMode = ThemeMode.SYSTEM,
-    val viewMode: ThreadViewMode = ThreadViewMode.WATERFALL,
-    val bangumiEnabled: Boolean = true,
-    val bangumiApiBase: String = BangumiClient.DEFAULT_API_BASE,
-    val bangumiToken: String = ""
+    val viewMode: ThreadViewMode = ThreadViewMode.WATERFALL
 )
 
 interface MoePrefsStore {
@@ -31,9 +27,6 @@ class AppPreferences(context: Context) : MoePrefsStore {
         private const val KEY_THEME_MODE = "ui_theme_mode_v3"
         private const val KEY_LEGACY_DARK_MODE = "ui_dark_mode_v2"
         private const val KEY_WATERFALL_MODE = "thread_waterfall_mode_v2"
-        private const val KEY_BANGUMI_ENABLED = "bangumi_cover_enabled"
-        private const val KEY_BANGUMI_API_BASE = "bangumi_api_base"
-        private const val KEY_BANGUMI_TOKEN = "bangumi_api_token"
         private const val KEY_SEARCH_HISTORY = "search_history_json"
         private const val KEY_BOOKMARKS = "bookmarks_json"
         private const val KEY_HISTORY = "reading_history_json"
@@ -66,18 +59,10 @@ class AppPreferences(context: Context) : MoePrefsStore {
         }
 
         val waterfall = prefs.getBoolean(KEY_WATERFALL_MODE, true)
-        val bangumiEnabled = prefs.getBoolean(KEY_BANGUMI_ENABLED, true)
-        val bangumiBase = BangumiClient.normalizeApiBase(
-            prefs.getString(KEY_BANGUMI_API_BASE, BangumiClient.DEFAULT_API_BASE).orEmpty()
-        )
-        val bangumiToken = prefs.getString(KEY_BANGUMI_TOKEN, "").orEmpty().trim()
 
         return UserSettings(
             themeMode = themeMode,
-            viewMode = if (waterfall) ThreadViewMode.WATERFALL else ThreadViewMode.LIST,
-            bangumiEnabled = bangumiEnabled,
-            bangumiApiBase = bangumiBase,
-            bangumiToken = bangumiToken
+            viewMode = if (waterfall) ThreadViewMode.WATERFALL else ThreadViewMode.LIST
         )
     }
 
@@ -89,21 +74,6 @@ class AppPreferences(context: Context) : MoePrefsStore {
     fun setViewMode(mode: ThreadViewMode) {
         prefs.edit().putBoolean(KEY_WATERFALL_MODE, mode == ThreadViewMode.WATERFALL).apply()
         _settings.value = _settings.value.copy(viewMode = mode)
-    }
-
-    fun saveBangumiSettings(enabled: Boolean, apiBase: String, token: String) {
-        val normalized = BangumiClient.normalizeApiBase(apiBase)
-        val cleanToken = token.trim()
-        prefs.edit()
-            .putBoolean(KEY_BANGUMI_ENABLED, enabled)
-            .putString(KEY_BANGUMI_API_BASE, normalized)
-            .putString(KEY_BANGUMI_TOKEN, cleanToken)
-            .apply()
-        _settings.value = _settings.value.copy(
-            bangumiEnabled = enabled,
-            bangumiApiBase = normalized,
-            bangumiToken = cleanToken
-        )
     }
 
     fun getSavedCookieRaw(): String = prefs.getString(KEY_COOKIE, "").orEmpty()

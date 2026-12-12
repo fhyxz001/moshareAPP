@@ -1,5 +1,6 @@
 package cc.moeshare.app.ui.components
 
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -20,6 +21,10 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.ChatBubbleOutline
 import androidx.compose.material.icons.outlined.Visibility
+import androidx.compose.material.icons.rounded.ExpandLess
+import androidx.compose.material.icons.rounded.ExpandMore
+import androidx.compose.material.icons.rounded.PushPin
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -30,6 +35,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -582,6 +588,89 @@ fun ThreadWaterfallSkeleton(modifier: Modifier = Modifier) {
                         ) {
                             ShimmerBox(modifier = Modifier.fillMaxWidth().height(13.dp))
                             ShimmerBox(modifier = Modifier.fillMaxWidth(0.7f).height(13.dp))
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun PinnedThreadsBanner(
+    pinnedItems: List<ThreadItem>,
+    onItemClick: (ThreadItem) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    if (pinnedItems.isEmpty()) return
+    val c = MoeTheme.colors
+    var expanded by rememberSaveable { mutableStateOf(false) }
+
+    Surface(
+        modifier = modifier.fillMaxWidth(),
+        color = c.surface,
+        shape = RoundedCornerShape(14.dp),
+        border = BorderStroke(1.dp, c.border)
+    ) {
+        Column(modifier = Modifier.fillMaxWidth()) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable { expanded = !expanded }
+                    .padding(horizontal = 14.dp, vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.PushPin,
+                    contentDescription = null,
+                    tint = c.orange,
+                    modifier = Modifier.size(16.dp)
+                )
+                Text(
+                    text = "公告与置顶 (${pinnedItems.size})",
+                    style = MaterialTheme.typography.labelLarge,
+                    color = c.textPrimary,
+                    fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier.weight(1f)
+                )
+                Text(
+                    text = if (expanded) "收起" else "展开",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = c.textMuted
+                )
+                Icon(
+                    imageVector = if (expanded) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore,
+                    contentDescription = if (expanded) "收起" else "展开",
+                    tint = c.textMuted,
+                    modifier = Modifier.size(18.dp)
+                )
+            }
+
+            AnimatedVisibility(visible = expanded) {
+                Column(modifier = Modifier.fillMaxWidth()) {
+                    pinnedItems.forEachIndexed { index, item ->
+                        HorizontalDivider(color = c.border, thickness = 0.5.dp)
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable { onItemClick(item) }
+                                .padding(horizontal = 14.dp, vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            when {
+                                item.isAnnouncement -> MoePillBadge("公告", c.stickySoft, c.sticky)
+                                item.isSticky -> MoePillBadge("置顶", c.orangeSoft, c.orange)
+                            }
+                            Text(
+                                text = item.title,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = c.textPrimary,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f)
+                            )
                         }
                     }
                 }

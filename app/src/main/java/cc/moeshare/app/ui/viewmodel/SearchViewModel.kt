@@ -49,15 +49,6 @@ class SearchViewModel(
                 _uiState.value = _uiState.value.copy(history = list)
             }
         }
-        viewModelScope.launch {
-            prefs.settings
-                .map { Triple(it.bangumiEnabled, it.bangumiApiBase, it.bangumiToken) }
-                .distinctUntilChanged()
-                .drop(1)
-                .collect {
-                    _uiState.value = _uiState.value.copy(coverMap = emptyMap(), checkedTids = emptySet())
-                }
-        }
     }
 
     fun updateQuery(q: String) {

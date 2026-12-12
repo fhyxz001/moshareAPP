@@ -22,11 +22,25 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
+import androidx.compose.material.icons.rounded.AutoStories
+import androidx.compose.material.icons.rounded.Brush
 import androidx.compose.material.icons.rounded.Campaign
+import androidx.compose.material.icons.rounded.Favorite
+import androidx.compose.material.icons.rounded.FolderZip
+import androidx.compose.material.icons.rounded.Forum
+import androidx.compose.material.icons.rounded.LocalLibrary
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.LockOpen
+import androidx.compose.material.icons.rounded.MenuBook
+import androidx.compose.material.icons.rounded.Movie
+import androidx.compose.material.icons.rounded.MusicNote
+import androidx.compose.material.icons.rounded.PhotoLibrary
 import androidx.compose.material.icons.rounded.Public
+import androidx.compose.material.icons.rounded.QuestionAnswer
 import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.SportsEsports
+import androidx.compose.material.icons.rounded.Star
+import androidx.compose.material.icons.rounded.Translate
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -46,8 +60,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -159,9 +176,9 @@ fun BoardsScreen(
         ) {
             BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
                 val columns = when {
-                    maxWidth >= 840.dp -> 3
-                    maxWidth >= 420.dp -> 2
-                    else -> 1
+                    maxWidth >= 900.dp -> 5
+                    maxWidth >= 600.dp -> 4
+                    else -> 3
                 }
 
                 LazyColumn(
@@ -471,118 +488,166 @@ fun BoardCard(
     modifier: Modifier = Modifier
 ) {
     val c = MoeTheme.colors
-    val accentBg = if (isGeneralCategory) c.tealSoft else c.orangeSoft
-    val accentFg = if (isGeneralCategory) c.teal else c.orange
+    val visual = remember(board.id, board.name, isGeneralCategory) {
+        boardVisualSpec(board, isGeneralCategory)
+    }
 
     Surface(
         modifier = modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(16.dp))
+            .clip(RoundedCornerShape(18.dp))
             .clickable(onClick = onClick),
         color = c.surface,
-        shape = RoundedCornerShape(16.dp),
+        shape = RoundedCornerShape(18.dp),
         border = BorderStroke(1.dp, c.border)
     ) {
-        Row(
-            modifier = Modifier.padding(14.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Box(
-                modifier = Modifier
-                    .size(44.dp)
-                    .clip(RoundedCornerShape(12.dp))
-                    .background(accentBg),
-                contentAlignment = Alignment.Center
-            ) {
-                Text(
-                    text = board.name.firstOrNull()?.toString() ?: "漫",
-                    color = accentFg,
-                    fontSize = 18.sp,
-                    fontWeight = FontWeight.Bold
-                )
-            }
-
-            Spacer(modifier = Modifier.width(12.dp))
-
-            Column(modifier = Modifier.weight(1f)) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    Text(
-                        text = board.name,
-                        color = c.textPrimary,
-                        style = MaterialTheme.typography.titleSmall,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f, fill = false)
-                    )
-                    when {
-                        board.requiresLogin -> {
-                            Surface(
-                                color = c.surfaceAlt,
-                                shape = RoundedCornerShape(6.dp)
-                            ) {
-                                Row(
-                                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(3.dp)
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Rounded.Lock,
-                                        contentDescription = null,
-                                        tint = c.textMuted,
-                                        modifier = Modifier.size(10.dp)
-                                    )
-                                    Text(
-                                        text = "登录",
-                                        color = c.textMuted,
-                                        style = MaterialTheme.typography.labelSmall
-                                    )
-                                }
-                            }
-                        }
-                        board.todayCount.isNotEmpty() && board.todayCount != "0" -> {
-                            MoePillBadge(
-                                text = "今日 +${board.todayCount}",
-                                containerColor = c.orangeSoft,
-                                contentColor = c.orange
-                            )
-                        }
+        Box(modifier = Modifier.fillMaxWidth()) {
+            when {
+                board.requiresLogin -> {
+                    Surface(
+                        color = c.surfaceAlt,
+                        shape = RoundedCornerShape(bottomStart = 10.dp, topEnd = 18.dp),
+                        modifier = Modifier.align(Alignment.TopEnd)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Lock,
+                            contentDescription = "需要登录",
+                            tint = c.textMuted,
+                            modifier = Modifier
+                                .padding(horizontal = 7.dp, vertical = 4.dp)
+                                .size(11.dp)
+                        )
                     }
                 }
-
-                Spacer(modifier = Modifier.height(4.dp))
-
-                Text(
-                    text = board.description.ifEmpty { "点击进入版块浏览主题" },
-                    color = c.textSecondary,
-                    style = MaterialTheme.typography.bodySmall,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis
-                )
-
-                if (board.lastPostTitle.isNotEmpty()) {
-                    Spacer(modifier = Modifier.height(6.dp))
-                    val timeSuffix = if (board.lastPostTime.isNotEmpty()) " (${board.lastPostTime})" else ""
-                    Text(
-                        text = "最新 · ${board.lastPostTitle}$timeSuffix",
-                        color = c.link,
-                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Normal),
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
+                board.todayCount.isNotEmpty() && board.todayCount != "0" -> {
+                    Surface(
+                        color = c.orangeSoft,
+                        shape = RoundedCornerShape(bottomStart = 10.dp, topEnd = 18.dp),
+                        modifier = Modifier.align(Alignment.TopEnd)
+                    ) {
+                        Text(
+                            text = "+${board.todayCount}",
+                            color = c.orange,
+                            style = MaterialTheme.typography.labelSmall.copy(
+                                fontSize = 10.sp,
+                                fontWeight = FontWeight.Bold
+                            ),
+                            modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp)
+                        )
+                    }
                 }
             }
 
-            Spacer(modifier = Modifier.width(4.dp))
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 10.dp, vertical = 14.dp),
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(52.dp)
+                        .clip(RoundedCornerShape(16.dp))
+                        .background(
+                            Brush.linearGradient(
+                                colors = listOf(visual.startColor, visual.endColor)
+                            )
+                        ),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = visual.icon,
+                        contentDescription = board.name,
+                        tint = Color.White,
+                        modifier = Modifier.size(26.dp)
+                    )
+                }
 
-            Icon(
-                imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
-                contentDescription = null,
-                tint = c.textMuted,
-                modifier = Modifier.size(18.dp)
-            )
+                Spacer(modifier = Modifier.height(10.dp))
+
+                Text(
+                    text = board.name,
+                    color = c.textPrimary,
+                    style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    textAlign = TextAlign.Center
+                )
+
+                Spacer(modifier = Modifier.height(3.dp))
+
+                Text(
+                    text = board.description.ifEmpty { "点击进入" },
+                    color = c.textMuted,
+                    style = MaterialTheme.typography.labelSmall.copy(
+                        fontSize = 10.sp,
+                        fontWeight = FontWeight.Normal
+                    ),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    textAlign = TextAlign.Center
+                )
+            }
         }
+    }
+}
+
+private data class BoardVisualSpec(
+    val icon: ImageVector,
+    val startColor: Color,
+    val endColor: Color
+)
+
+private fun boardVisualSpec(board: ForumBoard, isGeneralCategory: Boolean): BoardVisualSpec {
+    val name = board.name
+    return when {
+        name.contains("原创") -> BoardVisualSpec(
+            Icons.Rounded.AutoStories, Color(0xFFFF7A59), Color(0xFFFF4D6D)
+        )
+        name.contains("汉化") || name.contains("翻译") -> BoardVisualSpec(
+            Icons.Rounded.Translate, Color(0xFF4F8CFF), Color(0xFF38BDF8)
+        )
+        name.contains("生肉") || name.contains("日文") || name.contains("原版") -> BoardVisualSpec(
+            Icons.Rounded.MenuBook, Color(0xFF8B5CF6), Color(0xFFA855F7)
+        )
+        name.contains("画集") || name.contains("插画") || name.contains("同人") -> BoardVisualSpec(
+            Icons.Rounded.Brush, Color(0xFFEC4899), Color(0xFFF43F5E)
+        )
+        name.contains("图包") || name.contains("写真") || name.contains("CG") -> BoardVisualSpec(
+            Icons.Rounded.PhotoLibrary, Color(0xFFF59E0B), Color(0xFFF97316)
+        )
+        name.contains("小说") || name.contains("轻小说") || name.contains("文学") -> BoardVisualSpec(
+            Icons.Rounded.LocalLibrary, Color(0xFF10B981), Color(0xFF14B8A6)
+        )
+        name.contains("动画") || name.contains("番剧") || name.contains("视频") -> BoardVisualSpec(
+            Icons.Rounded.Movie, Color(0xFFEF4444), Color(0xFFF97316)
+        )
+        name.contains("音乐") || name.contains("OST") || name.contains("音频") -> BoardVisualSpec(
+            Icons.Rounded.MusicNote, Color(0xFF06B6D4), Color(0xFF3B82F6)
+        )
+        name.contains("游戏") || name.contains("Gal") -> BoardVisualSpec(
+            Icons.Rounded.SportsEsports, Color(0xFF6366F1), Color(0xFF8B5CF6)
+        )
+        name.contains("资源") || name.contains("合集") || name.contains("求物") -> BoardVisualSpec(
+            Icons.Rounded.FolderZip, Color(0xFF0EA5E9), Color(0xFF2563EB)
+        )
+        name.contains("相谈") || name.contains("公告") || name.contains("事务") -> BoardVisualSpec(
+            Icons.Rounded.Campaign, Color(0xFFF59E0B), Color(0xFFEF4444)
+        )
+        name.contains("求助") || name.contains("问答") -> BoardVisualSpec(
+            Icons.Rounded.QuestionAnswer, Color(0xFF14B8A6), Color(0xFF0D9488)
+        )
+        name.contains("水") || name.contains("闲聊") || name.contains("交流") -> BoardVisualSpec(
+            Icons.Rounded.Forum, Color(0xFF3B82F6), Color(0xFF6366F1)
+        )
+        name.contains("精选") || name.contains("推荐") -> BoardVisualSpec(
+            Icons.Rounded.Star, Color(0xFFFBBF24), Color(0xFFF59E0B)
+        )
+        isGeneralCategory -> BoardVisualSpec(
+            Icons.Rounded.Public, Color(0xFF14B8A6), Color(0xFF0EA5E9)
+        )
+        else -> BoardVisualSpec(
+            Icons.Rounded.Favorite, Color(0xFFFF7A59), Color(0xFFF43F5E)
+        )
     }
 }

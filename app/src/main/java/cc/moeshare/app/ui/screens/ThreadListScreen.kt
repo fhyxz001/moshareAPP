@@ -53,6 +53,7 @@ import cc.moeshare.app.data.ThreadViewMode
 import cc.moeshare.app.ui.components.BottomPagerBar
 import cc.moeshare.app.ui.components.NoticeCard
 import cc.moeshare.app.ui.components.ScrollToTopPill
+import cc.moeshare.app.ui.components.PinnedThreadsBanner
 import cc.moeshare.app.ui.components.ThreadListCard
 import cc.moeshare.app.ui.components.ThreadListSkeleton
 import cc.moeshare.app.ui.components.ThreadWaterfallCard
@@ -202,6 +203,8 @@ fun ThreadListScreen(
                         }
                     }
                     viewMode == ThreadViewMode.WATERFALL -> {
+                        val pinnedThreads = remember(state.threads) { state.threads.filter { it.isAnnouncement || it.isSticky } }
+                        val regularThreads = remember(state.threads) { state.threads.filterNot { it.isAnnouncement || it.isSticky } }
                         BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
                             val cols = when {
                                 maxWidth >= 960.dp -> 4
@@ -224,7 +227,15 @@ fun ThreadListScreen(
                                         )
                                     }
                                 }
-                                items(state.threads, key = { it.tid }) { item ->
+                                if (pinnedThreads.isNotEmpty()) {
+                                    item(span = StaggeredGridItemSpan.FullLine, key = "pinned_banner") {
+                                        PinnedThreadsBanner(
+                                            pinnedItems = pinnedThreads,
+                                            onItemClick = onThreadClick
+                                        )
+                                    }
+                                }
+                                items(regularThreads, key = { it.tid }) { item ->
                                     ThreadWaterfallCard(
                                         item = item,
                                         coverImages = state.coverMap[item.tid] ?: item.previewImages,
@@ -237,6 +248,8 @@ fun ThreadListScreen(
                         }
                     }
                     else -> {
+                        val pinnedThreads = remember(state.threads) { state.threads.filter { it.isAnnouncement || it.isSticky } }
+                        val regularThreads = remember(state.threads) { state.threads.filterNot { it.isAnnouncement || it.isSticky } }
                         LazyColumn(
                             state = listState,
                             contentPadding = PaddingValues(12.dp),
@@ -251,7 +264,15 @@ fun ThreadListScreen(
                                     )
                                 }
                             }
-                            items(state.threads, key = { it.tid }) { item ->
+                            if (pinnedThreads.isNotEmpty()) {
+                                item(key = "pinned_banner") {
+                                    PinnedThreadsBanner(
+                                        pinnedItems = pinnedThreads,
+                                        onItemClick = onThreadClick
+                                    )
+                                }
+                            }
+                            items(regularThreads, key = { it.tid }) { item ->
                                 ThreadListCard(
                                     item = item,
                                     coverImages = state.coverMap[item.tid] ?: item.previewImages,

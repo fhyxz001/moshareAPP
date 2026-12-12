@@ -3,6 +3,7 @@ package cc.moeshare.app.ui.viewmodel
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
+import cc.moeshare.app.BuildConfig
 import cc.moeshare.app.data.AppPreferences
 import cc.moeshare.app.data.MoeRepository
 import cc.moeshare.app.data.RepoResult
@@ -10,8 +11,8 @@ import cc.moeshare.app.data.ThemeMode
 import cc.moeshare.app.data.ThreadViewMode
 import cc.moeshare.app.data.UserProfile
 import cc.moeshare.app.data.UserSettings
-import cc.moeshare.app.net.BangumiClient
 import cc.moeshare.app.net.WebSessionManager
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -19,6 +20,18 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import org.json.JSONObject
+import java.util.concurrent.TimeUnit
+
+data class AppUpdateInfo(
+    val latestVersion: String,
+    val releaseUrl: String,
+    val downloadUrl: String?,
+    val releaseNotes: String
+)
 
 data class ProfileUiState(
     val profile: UserProfile = UserProfile(isLoggedIn = false),
@@ -29,6 +42,8 @@ data class ProfileUiState(
     val cacheSummary: String = "0 项缓存",
     val syncStatusHint: String? = null,
     val isSyncing: Boolean = false,
+    val isCheckingUpdate: Boolean = false,
+    val updateInfo: AppUpdateInfo? = null,
     val toastMessage: String? = null
 )
 
@@ -140,25 +155,6 @@ class ProfileViewModel(
         )
     }
 
-    fun saveBangumiSettings(enabled: Boolean, apiBase: String, token: String) {
-        val base = apiBase.trim().ifEmpty { BangumiClient.DEFAULT_API_BASE }
-        prefs.saveBangumiSettings(enabled, base, token)
-        repository.clearImageCache()
-        _uiState.value = _uiState.value.copy(
-            toastMessage = "Bangumi 封面设置已更新",
-            cacheSummary = repository.cacheSummary()
-        )
-    }
-
-    fun resetBangumiSettings() {
-        prefs.saveBangumiSettings(true, BangumiClient.DEFAULT_API_BASE, "")
-        repository.clearImageCache()
-        _uiState.value = _uiState.value.copy(
-            toastMessage = "已恢复默认 Bangumi API",
-            cacheSummary = repository.cacheSummary()
-        )
-    }
-
     fun setThemeMode(mode: ThemeMode) = prefs.setThemeMode(mode)
 
     fun setViewMode(mode: ThreadViewMode) = prefs.setViewMode(mode)
@@ -188,6 +184,102 @@ class ProfileViewModel(
 
     fun consumeToast() {
         _uiState.value = _uiState.value.copy(toastMessage = null)
+    }
+
+    fun dismissUpdateDialog() {
+        _uiState.value = _uiState.value.copy(updateInfo = null)
+    }
+
+    fun checkForUpdate() {
+        if (_uiState.value.isCheckingUpdate) return
+        _uiState.value = _uiState.value.copy(isCheckingUpdate = true)
+        viewModelScope.launch {
+            val result = withContext(Dispatchers.IO) {
+                runCatching {
+                    val client = OkHttpClient.Builder()
+                        .connectTimeout(10, TimeUnit.SECONDS)
+                        .readTimeout(15, TimeUnit.SECONDS)
+                        .build()
+                    val req = Request.Builder()
+                        .url("https://api.github.com/repos/fhyxz001/moshareAPP/releases/latest")
+                        .header("Accept", "application/vnd.github+json")
+                        .header("User-Agent", "MoeShareAPP/${BuildConfig.VERSION_NAME}")
+                        .build()
+                    client.newCall(req).execute().use { resp ->
+                        if (!resp.isSuccessful) error("HTTP ${resp.code}")
+                        val body = resp.body?.string().orEmpty()
+                        val json = JSONObject(body)
+                        val tag = json.optString("tag_name").trim()
+                        val cleanLatest = normalizeVersion(tag)
+                        val htmlUrl = json.optString("html_url")
+                            .ifBlank { "https://github.com/fhyxz001/moshareAPP/releases" }
+                        val notes = json.optString("body").trim()
+                        var apkUrl: String? = null
+                        val assets = json.optJSONArray("assets")
+                        if (assets != null) {
+                            for (i in 0 until assets.length()) {
+                                val asset = assets.optJSONObject(i) ?: continue
+                                val name = asset.optString("name")
+                                val dl = asset.optString("browser_download_url")
+                                if (name.endsWith(".apk", ignoreCase = true) && dl.isNotBlank()) {
+                                    apkUrl = dl
+                                    break
+                                }
+                            }
+                        }
+                        AppUpdateInfo(
+                            latestVersion = cleanLatest.ifEmpty { tag },
+                            releaseUrl = htmlUrl,
+                            downloadUrl = apkUrl,
+                            releaseNotes = notes
+                        )
+                    }
+                }
+            }
+
+            result.fold(
+                onSuccess = { info ->
+                    if (isNewerVersion(info.latestVersion, BuildConfig.VERSION_NAME)) {
+                        _uiState.value = _uiState.value.copy(
+                            isCheckingUpdate = false,
+                            updateInfo = info
+                        )
+                    } else {
+                        _uiState.value = _uiState.value.copy(
+                            isCheckingUpdate = false,
+                            toastMessage = "当前已是最新版本 (${BuildConfig.VERSION_NAME})"
+                        )
+                    }
+                },
+                onFailure = {
+                    _uiState.value = _uiState.value.copy(
+                        isCheckingUpdate = false,
+                        toastMessage = "检查更新失败，请稍后重试"
+                    )
+                }
+            )
+        }
+    }
+
+    private fun normalizeVersion(raw: String): String {
+        return raw.trim()
+            .removePrefix("v")
+            .removePrefix("V")
+            .substringBefore('-')
+            .trim()
+    }
+
+    private fun isNewerVersion(latest: String, current: String): Boolean {
+        val lParts = normalizeVersion(latest).split('.').mapNotNull { it.toIntOrNull() }
+        val cParts = normalizeVersion(current).split('.').mapNotNull { it.toIntOrNull() }
+        val maxLen = maxOf(lParts.size, cParts.size)
+        for (i in 0 until maxLen) {
+            val l = lParts.getOrElse(i) { 0 }
+            val c = cParts.getOrElse(i) { 0 }
+            if (l > c) return true
+            if (l < c) return false
+        }
+        return false
     }
 
     class Factory(

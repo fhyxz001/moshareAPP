@@ -1,5 +1,7 @@
 package cc.moeshare.app.ui.screens
 
+import android.content.Intent
+import android.net.Uri
 import android.widget.Toast
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
@@ -33,6 +35,7 @@ import androidx.compose.material.icons.rounded.Cookie
 import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.ImageSearch
 import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.rounded.SystemUpdate
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -70,7 +73,6 @@ import cc.moeshare.app.BuildConfig
 import cc.moeshare.app.R
 import cc.moeshare.app.data.ThemeMode
 import cc.moeshare.app.data.ThreadViewMode
-import cc.moeshare.app.ui.components.BangumiSettingsDialog
 import cc.moeshare.app.ui.components.ImportCookieDialog
 import cc.moeshare.app.ui.theme.MoeTheme
 import cc.moeshare.app.ui.viewmodel.ProfileViewModel
@@ -89,7 +91,6 @@ fun ProfileScreen(
     val state by viewModel.uiState.collectAsState()
 
     var showImportCookie by remember { mutableStateOf(false) }
-    var showBangumiDialog by remember { mutableStateOf(false) }
     var showLogoutConfirm by remember { mutableStateOf(false) }
 
     LaunchedEffect(state.toastMessage) {
@@ -112,19 +113,35 @@ fun ProfileScreen(
         )
     }
 
-    if (showBangumiDialog) {
-        BangumiSettingsDialog(
-            initialEnabled = state.settings.bangumiEnabled,
-            initialApiBase = state.settings.bangumiApiBase,
-            initialToken = state.settings.bangumiToken,
-            onDismiss = { showBangumiDialog = false },
-            onResetDefault = {
-                showBangumiDialog = false
-                viewModel.resetBangumiSettings()
+    state.updateInfo?.let { info ->
+        AlertDialog(
+            onDismissRequest = { viewModel.dismissUpdateDialog() },
+            title = { Text("发现新版本 v${info.latestVersion}", style = MaterialTheme.typography.titleMedium) },
+            text = {
+                Text(
+                    text = info.releaseNotes.ifBlank { "当前版本：v${BuildConfig.VERSION_NAME}\n可前往 GitHub 发布页查看并下载最新版本。" },
+                    style = MaterialTheme.typography.bodySmall,
+                    color = c.textSecondary
+                )
             },
-            onSave = { enabled, base, tok ->
-                showBangumiDialog = false
-                viewModel.saveBangumiSettings(enabled, base, tok)
+            confirmButton = {
+                val targetUrl = info.downloadUrl ?: info.releaseUrl
+                Button(
+                    onClick = {
+                        viewModel.dismissUpdateDialog()
+                        runCatching {
+                            ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(targetUrl)))
+                        }
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = c.orange, contentColor = Color.White)
+                ) {
+                    Text(if (info.downloadUrl != null) "下载 APK" else "前往发布页")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { viewModel.dismissUpdateDialog() }) {
+                    Text("稍后再说")
+                }
             }
         )
     }
@@ -359,48 +376,6 @@ fun ProfileScreen(
                     }
                 }
 
-                // Account & Session Card
-                item(key = "account") {
-                    Surface(
-                        color = c.surface,
-                        shape = RoundedCornerShape(18.dp),
-                        border = BorderStroke(1.dp, c.border),
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Column {
-                            Text(
-                                text = "账号与验证",
-                                color = c.textMuted,
-                                style = MaterialTheme.typography.labelMedium,
-                                modifier = Modifier.padding(start = 16.dp, top = 14.dp, bottom = 6.dp)
-                            )
-                            SettingsActionRow(
-                                icon = Icons.AutoMirrored.Rounded.Login,
-                                iconTint = c.orange,
-                                title = "网页登录 / Cloudflare 过盾",
-                                subtitle = if (state.profile.isLoggedIn) "如遇验证拦截可重新同步会话" else "登录解锁全部漫画版块与资源",
-                                onClick = onOpenWebLogin
-                            )
-                            HorizontalDivider(color = c.border, modifier = Modifier.padding(horizontal = 16.dp))
-                            SettingsActionRow(
-                                icon = Icons.Rounded.CalendarMonth,
-                                iconTint = c.teal,
-                                title = "每日打卡 / 个人空间",
-                                subtitle = "前往网页个人中心领取打卡奖励",
-                                onClick = onOpenDailyCheckIn
-                            )
-                            HorizontalDivider(color = c.border, modifier = Modifier.padding(horizontal = 16.dp))
-                            SettingsActionRow(
-                                icon = Icons.Rounded.Cookie,
-                                iconTint = c.digest,
-                                title = "导入浏览器 Cookie",
-                                subtitle = "支持自定义 User-Agent 同步网页登录态",
-                                onClick = { showImportCookie = true }
-                            )
-                        }
-                    }
-                }
-
                 // Appearance & Functional Preferences Card
                 item(key = "preferences") {
                     Surface(
@@ -492,28 +467,26 @@ fun ProfileScreen(
 
                             HorizontalDivider(color = c.border, modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp))
 
-                            val bgmSubtitle = if (state.settings.bangumiEnabled) {
-                                val host = state.settings.bangumiApiBase.removePrefix("https://").removePrefix("http://")
-                                "已开启 · $host"
-                            } else {
-                                "已关闭 · 抓取原帖首楼图片"
-                            }
-                            SettingsActionRow(
-                                icon = Icons.Rounded.ImageSearch,
-                                iconTint = c.orange,
-                                title = "Bangumi 封面接口",
-                                subtitle = bgmSubtitle,
-                                onClick = { showBangumiDialog = true }
-                            )
-
-                            HorizontalDivider(color = c.border, modifier = Modifier.padding(horizontal = 16.dp))
-
                             SettingsActionRow(
                                 icon = Icons.Rounded.CleaningServices,
                                 iconTint = c.teal,
                                 title = "清理本地缓存",
                                 subtitle = "当前已缓存 ${state.cacheSummary}",
                                 onClick = { viewModel.clearAllCache() }
+                            )
+
+                            HorizontalDivider(color = c.border, modifier = Modifier.padding(horizontal = 16.dp))
+
+                            SettingsActionRow(
+                                icon = Icons.Rounded.SystemUpdate,
+                                iconTint = c.orange,
+                                title = "检查更新",
+                                subtitle = if (state.isCheckingUpdate) {
+                                    "正在检查 GitHub 发布页..."
+                                } else {
+                                    "当前版本 v${BuildConfig.VERSION_NAME} · GitHub Releases"
+                                },
+                                onClick = { viewModel.checkForUpdate() }
                             )
 
                             if (state.profile.isLoggedIn || state.hasCookie) {
@@ -528,18 +501,6 @@ fun ProfileScreen(
                             }
                         }
                     }
-                }
-
-                item(key = "footer") {
-                    Text(
-                        text = "MoeShare · v${BuildConfig.VERSION_NAME}",
-                        color = c.textMuted,
-                        style = MaterialTheme.typography.labelSmall,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(vertical = 10.dp),
-                        textAlign = androidx.compose.ui.text.style.TextAlign.Center
-                    )
                 }
             }
         }

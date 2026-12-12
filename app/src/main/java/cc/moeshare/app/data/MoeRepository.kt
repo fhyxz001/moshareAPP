@@ -1,6 +1,5 @@
 package cc.moeshare.app.data
 
-import cc.moeshare.app.net.BangumiClient
 import cc.moeshare.app.net.NetworkClient
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
@@ -35,14 +34,10 @@ class MoeRepository(
     private val network: NetworkClient,
     private val prefs: MoePrefsStore,
     private val cache: MoeCache,
-    private val posterLookup: suspend (keyword: String, apiBase: String, token: String) -> String? =
-        { kw, base, tok -> BangumiClient.searchBookPoster(kw, base, tok) },
     private val computeDispatcher: CoroutineDispatcher = Dispatchers.Default
 ) {
 
-    private val bangumiSemaphore = Semaphore(4)
     private val forumPreviewSemaphore = Semaphore(2)
-    private val inflightKeywords = ConcurrentHashMap<String, CompletableDeferred<String?>>()
     private val inflightTids = ConcurrentHashMap<String, CompletableDeferred<List<String>>>()
 
     @Volatile
@@ -218,7 +213,7 @@ class MoeRepository(
         }
 
         val baseAction = MoeParser.unescapeHtmlUrl(
-            activeUrl ?: "https://moeshare.cc/pw_ajax.php?action=buy&tid=$tid&pid=$pid"
+            activeUrl ?: "https://moeshare.cc/job.php?action=buytopic&tid=$tid&pid=$pid&page=$page&type=buy"
         )
         val buyUrl = MoeParser.buildBuyUrl(baseAction, verify, System.currentTimeMillis())
 
@@ -237,7 +232,7 @@ class MoeRepository(
                 activeUrl = refreshed.second?.buyActionUrl ?: activeUrl
             }
             val freshBase = MoeParser.unescapeHtmlUrl(
-                activeUrl ?: "https://moeshare.cc/pw_ajax.php?action=buy&tid=$tid&pid=$pid"
+                activeUrl ?: "https://moeshare.cc/job.php?action=buytopic&tid=$tid&pid=$pid&page=$page&type=buy"
             )
             val freshUrl = MoeParser.buildBuyUrl(freshBase, verify, System.currentTimeMillis())
             res = network.fetchHtml(freshUrl)
@@ -370,86 +365,43 @@ class MoeRepository(
         if (item.isAnnouncement || item.tid.isEmpty()) return emptyList()
         cache.getImages(item.tid)?.let { return it }
 
-        val settings = prefs.settings.value
-        if (settings.bangumiEnabled) {
-            val keyword = BangumiClient.extractSearchKeyword(item.title)
-            if (keyword.isBlank()) {
-                cache.markNoImages(item.tid)
-                return emptyList()
-            }
-            cache.getKeywordPoster(keyword)?.let { cachedPoster ->
-                val imgs = if (cachedPoster.isNotBlank()) listOf(cachedPoster) else emptyList()
-                cache.putImages(item.tid, imgs)
-                return imgs
-            }
-
-            var isOwner = false
-            val deferred = inflightKeywords.getOrPut(keyword) {
-                isOwner = true
-                CompletableDeferred()
-            }
-            val poster = if (isOwner) {
-                try {
-                    bangumiSemaphore.withPermit {
-                        posterLookup(keyword, settings.bangumiApiBase, settings.bangumiToken)
-                    }.also { result ->
-                        cache.putKeywordPoster(keyword, result)
-                        deferred.complete(result)
-                    }
-                } catch (c: CancellationException) {
-                    deferred.cancel(c)
-                    throw c
-                } catch (_: Throwable) {
-                    deferred.complete(null)
-                    null
-                } finally {
-                    inflightKeywords.remove(keyword, deferred)
-                }
-            } else {
-                deferred.await()
-            }
-            val imgs = if (!poster.isNullOrBlank()) listOf(poster) else emptyList()
-            cache.putImages(item.tid, imgs)
-            return imgs
-        } else {
-            var isOwner = false
-            val deferred = inflightTids.getOrPut(item.tid) {
-                isOwner = true
-                CompletableDeferred()
-            }
-            return if (isOwner) {
-                try {
-                    forumPreviewSemaphore.withPermit {
-                        val res = network.fetchHtml(threadUrl(item.tid, 1))
-                        if (res.html.isNotEmpty() && !res.needsChallenge) {
-                            val detail = withContext(computeDispatcher) {
-                                MoeParser.parseThreadDetail(res.html, item.tid)
-                            }
-                            if (detail.posts.isNotEmpty()) {
-                                cache.putDetail(item.tid, detail)
-                                val found = detail.posts.first().images.take(3)
-                                cache.putImages(item.tid, found)
-                                found
-                            } else {
-                                cache.markNoImages(item.tid)
-                                emptyList()
-                            }
+        var isOwner = false
+        val deferred = inflightTids.getOrPut(item.tid) {
+            isOwner = true
+            CompletableDeferred()
+        }
+        return if (isOwner) {
+            try {
+                forumPreviewSemaphore.withPermit {
+                    val res = network.fetchHtml(threadUrl(item.tid, 1))
+                    if (res.html.isNotEmpty() && !res.needsChallenge) {
+                        val detail = withContext(computeDispatcher) {
+                            MoeParser.parseThreadDetail(res.html, item.tid)
+                        }
+                        if (detail.posts.isNotEmpty()) {
+                            cache.putDetail(item.tid, detail)
+                            val found = detail.posts.first().images.take(3)
+                            cache.putImages(item.tid, found)
+                            found
                         } else {
+                            cache.markNoImages(item.tid)
                             emptyList()
                         }
-                    }.also { deferred.complete(it) }
-                } catch (c: CancellationException) {
-                    deferred.cancel(c)
-                    throw c
-                } catch (_: Throwable) {
-                    deferred.complete(emptyList())
-                    emptyList()
-                } finally {
-                    inflightTids.remove(item.tid, deferred)
-                }
-            } else {
-                deferred.await()
+                    } else {
+                        emptyList()
+                    }
+                }.also { deferred.complete(it) }
+            } catch (c: CancellationException) {
+                deferred.cancel(c)
+                throw c
+            } catch (_: Throwable) {
+                deferred.complete(emptyList())
+                emptyList()
+            } finally {
+                inflightTids.remove(item.tid, deferred)
             }
+        } else {
+            deferred.await()
         }
     }
 

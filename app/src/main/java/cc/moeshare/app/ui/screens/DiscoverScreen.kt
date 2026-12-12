@@ -20,6 +20,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.lazy.staggeredgrid.LazyVerticalStaggeredGrid
 import androidx.compose.foundation.lazy.staggeredgrid.StaggeredGridCells
+import androidx.compose.foundation.lazy.staggeredgrid.StaggeredGridItemSpan
 import androidx.compose.foundation.lazy.staggeredgrid.items
 import androidx.compose.foundation.lazy.staggeredgrid.rememberLazyStaggeredGridState
 import androidx.compose.material.icons.Icons
@@ -50,6 +51,7 @@ import cc.moeshare.app.data.ThreadViewMode
 import cc.moeshare.app.ui.components.BottomPagerBar
 import cc.moeshare.app.ui.components.NoticeCard
 import cc.moeshare.app.ui.components.ScrollToTopPill
+import cc.moeshare.app.ui.components.PinnedThreadsBanner
 import cc.moeshare.app.ui.components.ThreadListCard
 import cc.moeshare.app.ui.components.ThreadListSkeleton
 import cc.moeshare.app.ui.components.ThreadWaterfallCard
@@ -206,6 +208,8 @@ fun DiscoverScreen(
                         }
                     }
                     viewMode == ThreadViewMode.WATERFALL -> {
+                        val pinnedItems = remember(state.items) { state.items.filter { it.isAnnouncement || it.isSticky } }
+                        val regularItems = remember(state.items) { state.items.filterNot { it.isAnnouncement || it.isSticky } }
                         BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
                             val cols = when {
                                 maxWidth >= 960.dp -> 4
@@ -220,7 +224,15 @@ fun DiscoverScreen(
                                 verticalItemSpacing = 8.dp,
                                 modifier = Modifier.fillMaxSize()
                             ) {
-                                items(state.items, key = { it.tid }) { item ->
+                                if (pinnedItems.isNotEmpty()) {
+                                    item(key = "pinned_banner", span = StaggeredGridItemSpan.FullLine) {
+                                        PinnedThreadsBanner(
+                                            pinnedItems = pinnedItems,
+                                            onItemClick = onThreadClick
+                                        )
+                                    }
+                                }
+                                items(regularItems, key = { it.tid }) { item ->
                                     ThreadWaterfallCard(
                                         item = item,
                                         coverImages = state.coverMap[item.tid] ?: item.previewImages,
@@ -233,13 +245,23 @@ fun DiscoverScreen(
                         }
                     }
                     else -> {
+                        val pinnedItems = remember(state.items) { state.items.filter { it.isAnnouncement || it.isSticky } }
+                        val regularItems = remember(state.items) { state.items.filterNot { it.isAnnouncement || it.isSticky } }
                         LazyColumn(
                             state = listState,
                             contentPadding = PaddingValues(12.dp),
                             verticalArrangement = Arrangement.spacedBy(10.dp),
                             modifier = Modifier.fillMaxSize()
                         ) {
-                            items(state.items, key = { it.tid }) { item ->
+                            if (pinnedItems.isNotEmpty()) {
+                                item(key = "pinned_banner") {
+                                    PinnedThreadsBanner(
+                                        pinnedItems = pinnedItems,
+                                        onItemClick = onThreadClick
+                                    )
+                                }
+                            }
+                            items(regularItems, key = { it.tid }) { item ->
                                 ThreadListCard(
                                     item = item,
                                     coverImages = state.coverMap[item.tid] ?: item.previewImages,
