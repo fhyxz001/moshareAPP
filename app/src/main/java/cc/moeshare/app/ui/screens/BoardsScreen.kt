@@ -4,6 +4,7 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -18,7 +19,14 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.GridItemSpan
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.itemsIndexed
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.zIndex
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -158,14 +166,21 @@ fun BoardsScreen(
                     else -> 3
                 }
 
-                LazyColumn(
+                val gridState = rememberLazyGridState()
+                var draggingFid by remember { mutableStateOf<String?>(null) }
+                var dragOffset by remember { mutableStateOf(Offset.Zero) }
+
+                LazyVerticalGrid(
+                    state = gridState,
+                    columns = GridCells.Fixed(columns),
                     modifier = Modifier.fillMaxSize(),
                     contentPadding = PaddingValues(14.dp),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
                     verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     // Challenge / Error Banner if triggered
                     if (state.challengeUrl != null || state.errorMessage != null) {
-                        item(key = "notice") {
+                        item(key = "notice", span = { GridItemSpan(maxLineSpan) }) {
                             NoticeCard(
                                 message = state.errorMessage ?: "触发 Cloudflare 验证，完成验证后即可自动同步数据",
                                 primaryButtonLabel = if (state.challengeUrl != null) "前往验证" else "原网页查看",
@@ -180,7 +195,7 @@ fun BoardsScreen(
 
                     // Guest Welcome CTA Banner
                     if (!state.isLoggedIn) {
-                        item(key = "guest_cta") {
+                        item(key = "guest_cta", span = { GridItemSpan(maxLineSpan) }) {
                             Surface(
                                 color = c.tealSoft.copy(alpha = 0.72f),
                                 shape = RoundedCornerShape(14.dp),
@@ -226,112 +241,112 @@ fun BoardsScreen(
                         }
                     }
 
-                    // Flattened Boards Grid
-                    val chunked = visibleBoards.chunked(columns)
-                    items(
-                        count = chunked.size,
-                        key = { rowIdx -> "flat_row_$rowIdx" }
-                    ) { rowIdx ->
-                        val rowBoards = chunked[rowIdx]
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(10.dp)
-                        ) {
-                            for (board in rowBoards) {
-                                val idx = orderedBoards.indexOfFirst { it.fid == board.fid }
-                                val isHidden = board.fid in settings.hiddenBoardIds
-                                Box(modifier = Modifier.weight(1f)) {
-                                    BoardCard(
-                                        board = board,
-                                        isGeneralCategory = board.fid in setOf("7", "9", "16"),
-                                        onClick = {
-                                            if (isEditing) {
-                                                prefs.toggleBoardHidden(board.fid)
-                                            } else {
-                                                onBoardClick(board)
-                                            }
-                                        },
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .then(
-                                                if (isEditing && isHidden) {
-                                                    Modifier.graphicsLayer { alpha = 0.42f }
-                                                } else {
-                                                    Modifier
-                                                }
-                                            )
-                                    )
-                                    if (isEditing) {
-                                        IconButton(
-                                            onClick = { prefs.toggleBoardHidden(board.fid) },
-                                            modifier = Modifier
-                                                .align(Alignment.TopStart)
-                                                .size(30.dp)
-                                        ) {
-                                            Icon(
-                                                imageVector = if (isHidden) Icons.Rounded.VisibilityOff else Icons.Rounded.Visibility,
-                                                contentDescription = if (isHidden) "显示" else "隐藏",
-                                                tint = if (isHidden) c.textMuted else c.teal,
-                                                modifier = Modifier.size(16.dp)
-                                            )
-                                        }
-                                        Row(
-                                            modifier = Modifier
-                                                .align(Alignment.BottomCenter)
-                                                .padding(bottom = 2.dp),
-                                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                                        ) {
-                                            IconButton(
-                                                onClick = {
-                                                    if (idx > 0) {
-                                                        val next = orderedBoards.map { it.fid }.toMutableList()
-                                                        val tmp = next[idx - 1]
-                                                        next[idx - 1] = next[idx]
-                                                        next[idx] = tmp
-                                                        prefs.setBoardOrder(next)
-                                                    }
-                                                },
-                                                enabled = idx > 0,
-                                                modifier = Modifier.size(26.dp)
-                                            ) {
-                                                Icon(
-                                                    imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowLeft,
-                                                    contentDescription = "前移",
-                                                    tint = if (idx > 0) c.textPrimary else c.textMuted.copy(alpha = 0.35f),
-                                                    modifier = Modifier.size(18.dp)
-                                                )
-                                            }
-                                            IconButton(
-                                                onClick = {
-                                                    if (idx in 0 until orderedBoards.lastIndex) {
-                                                        val next = orderedBoards.map { it.fid }.toMutableList()
-                                                        val tmp = next[idx + 1]
-                                                        next[idx + 1] = next[idx]
-                                                        next[idx] = tmp
-                                                        prefs.setBoardOrder(next)
-                                                    }
-                                                },
-                                                enabled = idx in 0 until orderedBoards.lastIndex,
-                                                modifier = Modifier.size(26.dp)
-                                            ) {
-                                                Icon(
-                                                    imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
-                                                    contentDescription = "后移",
-                                                    tint = if (idx in 0 until orderedBoards.lastIndex) c.textPrimary else c.textMuted.copy(alpha = 0.35f),
-                                                    modifier = Modifier.size(18.dp)
-                                                )
-                                            }
-                                        }
+                    // Flattened Boards Grid (supports drag-and-drop in edit mode)
+                    itemsIndexed(
+                        items = visibleBoards,
+                        key = { _, board -> board.fid }
+                    ) { _, board ->
+                        val isHidden = board.fid in settings.hiddenBoardIds
+                        val isDragging = draggingFid == board.fid
+                        Box(
+                            modifier = Modifier
+                                .animateItem()
+                                .zIndex(if (isDragging) 1f else 0f)
+                                .graphicsLayer {
+                                    if (isDragging) {
+                                        translationX = dragOffset.x
+                                        translationY = dragOffset.y
+                                        scaleX = 1.06f
+                                        scaleY = 1.06f
+                                    } else if (isEditing && isHidden) {
+                                        alpha = 0.42f
                                     }
                                 }
-                            }
-                            repeat(columns - rowBoards.size) {
-                                Spacer(modifier = Modifier.weight(1f))
+                                .then(
+                                    if (isEditing) {
+                                        Modifier.pointerInput(board.fid, orderedBoards) {
+                                            detectDragGestures(
+                                                onDragStart = {
+                                                    draggingFid = board.fid
+                                                    dragOffset = Offset.Zero
+                                                },
+                                                onDragEnd = {
+                                                    draggingFid = null
+                                                    dragOffset = Offset.Zero
+                                                },
+                                                onDragCancel = {
+                                                    draggingFid = null
+                                                    dragOffset = Offset.Zero
+                                                },
+                                                onDrag = { change, dragAmount ->
+                                                    change.consume()
+                                                    dragOffset += dragAmount
+                                                    val currentInfo = gridState.layoutInfo.visibleItemsInfo
+                                                        .firstOrNull { it.key == board.fid } ?: return@detectDragGestures
+                                                    val centerX = currentInfo.offset.x + currentInfo.size.width / 2f + dragOffset.x
+                                                    val centerY = currentInfo.offset.y + currentInfo.size.height / 2f + dragOffset.y
+                                                    val targetInfo = gridState.layoutInfo.visibleItemsInfo.firstOrNull { item ->
+                                                        item.key != board.fid &&
+                                                            item.key is String &&
+                                                            centerX >= item.offset.x &&
+                                                            centerX <= item.offset.x + item.size.width &&
+                                                            centerY >= item.offset.y &&
+                                                            centerY <= item.offset.y + item.size.height
+                                                    }
+                                                    if (targetInfo != null) {
+                                                        val targetFid = targetInfo.key as String
+                                                        val fromIdx = orderedBoards.indexOfFirst { it.fid == board.fid }
+                                                        val toIdx = orderedBoards.indexOfFirst { it.fid == targetFid }
+                                                        if (fromIdx != -1 && toIdx != -1 && fromIdx != toIdx) {
+                                                            val next = orderedBoards.map { it.fid }.toMutableList()
+                                                            val moved = next.removeAt(fromIdx)
+                                                            next.add(toIdx, moved)
+                                                            prefs.setBoardOrder(next)
+                                                            dragOffset = Offset(
+                                                                dragOffset.x + (currentInfo.offset.x - targetInfo.offset.x),
+                                                                dragOffset.y + (currentInfo.offset.y - targetInfo.offset.y)
+                                                            )
+                                                        }
+                                                    }
+                                                }
+                                            )
+                                        }
+                                    } else {
+                                        Modifier
+                                    }
+                                )
+                        ) {
+                            BoardCard(
+                                board = board,
+                                isGeneralCategory = board.fid in setOf("7", "9", "16"),
+                                onClick = {
+                                    if (isEditing) {
+                                        prefs.toggleBoardHidden(board.fid)
+                                    } else {
+                                        onBoardClick(board)
+                                    }
+                                },
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                            if (isEditing) {
+                                IconButton(
+                                    onClick = { prefs.toggleBoardHidden(board.fid) },
+                                    modifier = Modifier
+                                        .align(Alignment.TopStart)
+                                        .size(30.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = if (isHidden) Icons.Rounded.VisibilityOff else Icons.Rounded.Visibility,
+                                        contentDescription = if (isHidden) "显示" else "隐藏",
+                                        tint = if (isHidden) c.textMuted else c.teal,
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                }
                             }
                         }
                     }
 
-                    item(key = "bottom_pad") {
+                    item(key = "bottom_pad", span = { GridItemSpan(maxLineSpan) }) {
                         Spacer(modifier = Modifier.height(6.dp))
                     }
                 }
