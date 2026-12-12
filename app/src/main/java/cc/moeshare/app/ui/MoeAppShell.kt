@@ -80,13 +80,12 @@ fun MoeAppShell(
     AnimatedContent(
         targetState = currentEntry,
         transitionSpec = {
-            val isPush = targetState.route !is MoeRoute.Home
-            if (isPush) {
-                (fadeIn(tween(200)) + slideInHorizontally(tween(240)) { it / 8 }) togetherWith
-                    fadeOut(tween(180))
+            if (!navVm.isPopTransition) {
+                (fadeIn(tween(200)) + slideInHorizontally(tween(240)) { it / 4 }) togetherWith
+                    (fadeOut(tween(180)) + slideOutHorizontally(tween(240)) { -it / 6 })
             } else {
-                fadeIn(tween(180)) togetherWith
-                    (fadeOut(tween(180)) + slideOutHorizontally(tween(220)) { it / 8 })
+                (fadeIn(tween(200)) + slideInHorizontally(tween(240)) { -it / 6 }) togetherWith
+                    (fadeOut(tween(180)) + slideOutHorizontally(tween(240)) { it / 3 })
             }
         },
         contentKey = { it.id },

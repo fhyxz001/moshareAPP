@@ -118,8 +118,12 @@ fun ThreadListScreen(
                             tint = c.textPrimary
                         )
                     }
+                    val displayTitle = state.boardTitle
+                        .replace("[切换到窄版]", "")
+                        .replace("切换到窄版", "")
+                        .trim()
                     Text(
-                        text = state.boardTitle,
+                        text = displayTitle,
                         color = c.textPrimary,
                         style = MaterialTheme.typography.titleMedium,
                         maxLines = 1,
@@ -143,32 +147,6 @@ fun ThreadListScreen(
                     }
                 }
 
-                if (state.filters.isNotEmpty()) {
-                    LazyRow(
-                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        items(state.filters) { f ->
-                            FilterChip(
-                                selected = f.selected,
-                                onClick = { viewModel.selectFilter(f.url) },
-                                label = { Text(f.label, style = MaterialTheme.typography.labelMedium) },
-                                colors = FilterChipDefaults.filterChipColors(
-                                    selectedContainerColor = c.orangeSoft,
-                                    selectedLabelColor = c.orange,
-                                    containerColor = c.surfaceAlt,
-                                    labelColor = c.textSecondary
-                                ),
-                                border = FilterChipDefaults.filterChipBorder(
-                                    enabled = true,
-                                    selected = f.selected,
-                                    borderColor = c.border,
-                                    selectedBorderColor = c.orange.copy(alpha = 0.35f)
-                                )
-                            )
-                        }
-                    }
-                }
                 HorizontalDivider(color = c.border)
             }
         }
@@ -326,12 +304,23 @@ private fun SubBoardsStrip(
             style = MaterialTheme.typography.labelMedium,
             modifier = Modifier.padding(start = 4.dp)
         )
-        for (sub in subBoards) {
-            BoardCard(
-                board = sub,
-                isGeneralCategory = true,
-                onClick = { onSubBoardClick(sub) }
-            )
+        for (rowItems in subBoards.chunked(2)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                for (sub in rowItems) {
+                    BoardCard(
+                        board = sub,
+                        isGeneralCategory = true,
+                        onClick = { onSubBoardClick(sub) },
+                        modifier = Modifier.weight(1f)
+                    )
+                }
+                if (rowItems.size == 1) {
+                    Spacer(modifier = Modifier.weight(1f))
+                }
+            }
         }
     }
 }

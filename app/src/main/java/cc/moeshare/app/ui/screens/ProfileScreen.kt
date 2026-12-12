@@ -35,6 +35,7 @@ import androidx.compose.material.icons.rounded.Cookie
 import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.ImageSearch
 import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.SystemUpdate
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -318,35 +319,6 @@ fun ProfileScreen(
                                     }
                                 }
                             }
-
-                            HorizontalDivider(color = c.border)
-
-                            // Primary 4 Wallet/Check-in Stats
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(12.dp),
-                                horizontalArrangement = Arrangement.spacedBy(8.dp)
-                            ) {
-                                ProfileStatBox("MB", state.profile.mb, c.orange, Modifier.weight(1f))
-                                ProfileStatBox("MD", state.profile.md, c.teal, Modifier.weight(1f))
-                                ProfileStatBox("国库券", state.profile.treasury, c.textPrimary, Modifier.weight(1f))
-                                ProfileStatBox("本月打卡", state.profile.checkInDays, c.digest, Modifier.weight(1f))
-                            }
-
-                            if (state.profile.isLoggedIn) {
-                                Row(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(start = 12.dp, end = 12.dp, bottom = 12.dp),
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                                ) {
-                                    ProfileStatBox("活跃度", state.profile.activeScore, c.textSecondary, Modifier.weight(1f))
-                                    ProfileStatBox("发帖数", state.profile.postCount, c.textSecondary, Modifier.weight(1f))
-                                    ProfileStatBox("在线时间", state.profile.onlineHours, c.textSecondary, Modifier.weight(1f))
-                                    ProfileStatBox("YQBD", state.profile.yqbd, c.textSecondary, Modifier.weight(1f))
-                                }
-                            }
                         }
                     }
                 }
@@ -473,6 +445,16 @@ fun ProfileScreen(
                                 title = "清理本地缓存",
                                 subtitle = "当前已缓存 ${state.cacheSummary}",
                                 onClick = { viewModel.clearAllCache() }
+                            )
+
+                            HorizontalDivider(color = c.border, modifier = Modifier.padding(horizontal = 16.dp))
+
+                            SettingsActionRow(
+                                icon = Icons.Rounded.CheckCircle,
+                                iconTint = c.teal,
+                                title = "每日打卡",
+                                subtitle = "快捷跳转到个人空间打卡页面",
+                                onClick = onOpenDailyCheckIn
                             )
 
                             HorizontalDivider(color = c.border, modifier = Modifier.padding(horizontal = 16.dp))

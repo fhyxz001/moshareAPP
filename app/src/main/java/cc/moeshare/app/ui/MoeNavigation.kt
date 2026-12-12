@@ -32,6 +32,8 @@ class NavStackEntry(
 class MoeNavViewModel : ViewModel() {
     val backStack = mutableStateListOf(NavStackEntry(route = MoeRoute.Home))
     val currentTab = mutableStateOf(HomeTab.BOARDS)
+    var isPopTransition: Boolean = false
+        private set
 
     fun selectTab(tab: HomeTab) {
         currentTab.value = tab
@@ -42,11 +44,13 @@ class MoeNavViewModel : ViewModel() {
 
     fun push(route: MoeRoute) {
         if (backStack.lastOrNull()?.route == route) return
+        isPopTransition = false
         backStack.add(NavStackEntry(route = route))
     }
 
     fun pop(): Boolean {
         if (backStack.size > 1) {
+            isPopTransition = true
             val removed = backStack.removeAt(backStack.lastIndex)
             removed.viewModelStore.clear()
             return true
@@ -59,6 +63,7 @@ class MoeNavViewModel : ViewModel() {
     }
 
     private fun popToHome() {
+        isPopTransition = true
         while (backStack.size > 1) {
             val removed = backStack.removeAt(backStack.lastIndex)
             removed.viewModelStore.clear()

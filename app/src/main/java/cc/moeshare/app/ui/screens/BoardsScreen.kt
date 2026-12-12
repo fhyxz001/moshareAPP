@@ -95,81 +95,8 @@ fun BoardsScreen(
         modifier = Modifier
             .fillMaxSize()
             .background(c.bg)
+            .statusBarsPadding()
     ) {
-        // Top Header
-        Surface(color = c.header) {
-            Column {
-                Row(
-                    modifier = Modifier
-                        .statusBarsPadding()
-                        .fillMaxWidth()
-                        .padding(horizontal = 14.dp, vertical = 10.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    MoeBrandMark(size = 30.dp)
-                    Spacer(modifier = Modifier.width(10.dp))
-                    Text(
-                        text = "萌享",
-                        color = c.textPrimary,
-                        style = MaterialTheme.typography.titleLarge
-                    )
-                    Spacer(modifier = Modifier.width(6.dp))
-                    Text(
-                        text = "MoeShare",
-                        color = c.textMuted,
-                        style = MaterialTheme.typography.bodySmall
-                    )
-
-                    Spacer(modifier = Modifier.weight(1f))
-
-                    // Session Status Pill
-                    Surface(
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(999.dp))
-                            .clickable(onClick = onSessionPillClick),
-                        color = if (state.isLoggedIn) c.orangeSoft else c.surfaceAlt,
-                        border = BorderStroke(1.dp, if (state.isLoggedIn) c.orange.copy(alpha = 0.28f) else c.border),
-                        shape = RoundedCornerShape(999.dp)
-                    ) {
-                        Row(
-                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(5.dp)
-                        ) {
-                            Box(
-                                modifier = Modifier
-                                    .size(7.dp)
-                                    .clip(CircleShape)
-                                    .background(if (state.isLoggedIn) c.orange else c.textMuted)
-                            )
-                            Text(
-                                text = if (state.isLoggedIn) state.username else "访客模式",
-                                color = if (state.isLoggedIn) c.orange else c.textSecondary,
-                                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                        }
-                    }
-
-                    Spacer(modifier = Modifier.width(4.dp))
-
-                    IconButton(
-                        onClick = { onOpenWebClick("https://moeshare.cc/", "萌享网页版") },
-                        modifier = Modifier.size(36.dp)
-                    ) {
-                        Icon(
-                            imageVector = Icons.Rounded.Public,
-                            contentDescription = "打开原网页",
-                            tint = c.textPrimary,
-                            modifier = Modifier.size(20.dp)
-                        )
-                    }
-                }
-                HorizontalDivider(color = c.border)
-            }
-        }
-
         PullToRefreshBox(
             isRefreshing = state.isRefreshing,
             onRefresh = { viewModel.refresh() },
@@ -198,16 +125,6 @@ fun BoardsScreen(
                                     viewModel.dismissChallenge()
                                 },
                                 onRetryClick = { viewModel.refresh() }
-                            )
-                        }
-                    }
-
-                    // Site Announcements
-                    if (state.announcements.isNotEmpty()) {
-                        item(key = "announcements") {
-                            AnnouncementBanner(
-                                announcements = state.announcements,
-                                onClick = onAnnouncementClick
                             )
                         }
                     }
@@ -487,7 +404,7 @@ fun BoardCard(
                     text = board.name,
                     color = c.textPrimary,
                     style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
-                    maxLines = 1,
+                    maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                     textAlign = TextAlign.Center
                 )
