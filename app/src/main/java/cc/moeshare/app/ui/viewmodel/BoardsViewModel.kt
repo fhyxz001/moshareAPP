@@ -10,6 +10,9 @@ import cc.moeshare.app.data.RepoResult
 import cc.moeshare.app.data.SiteStats
 import cc.moeshare.app.data.ThreadItem
 import cc.moeshare.app.net.WebSessionManager
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -64,8 +67,10 @@ class BoardsViewModel(
                     val data = res.data
                     val loggedIn = data.isLoggedIn || session.hasLoginCookie()
                     val rawCategories = data.categories.ifEmpty { MoeParser.defaultCategories(!loggedIn) }
+                    val accessible = filterAccessibleCategories(rawCategories, loggedIn)
+                    val expanded = expandSubBoards(accessible)
                     _uiState.value = _uiState.value.copy(
-                        categories = filterAccessibleCategories(rawCategories, loggedIn),
+                        categories = expanded,
                         stats = data.stats,
                         announcements = data.announcements,
                         username = if (data.isLoggedIn) data.username else "访客",
@@ -93,6 +98,23 @@ class BoardsViewModel(
     fun dismissChallenge() {
         _uiState.value = _uiState.value.copy(challengeUrl = null)
     }
+
+    private suspend fun expandSubBoards(categories: List<BoardCategory>): List<BoardCategory> =
+        coroutineScope {
+            categories.map { category ->
+                async {
+                    val expandedBoards = category.boards.map { board ->
+                        async {
+                            when (val res = repository.loadThreadList("https://moeshare.cc/thread.php?fid=${board.fid}", 1)) {
+                                is RepoResult.Success -> res.data.subBoards.ifEmpty { listOf(board) }
+                                else -> listOf(board)
+                            }
+                        }
+                    }.awaitAll().flatten()
+                    category.copy(boards = expandedBoards)
+                }
+            }.awaitAll()
+        }
 
     private fun filterAccessibleCategories(
         categories: List<BoardCategory>,
