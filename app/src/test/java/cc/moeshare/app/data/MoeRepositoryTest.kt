@@ -153,6 +153,85 @@ class MoeRepositoryTest {
         assertEquals(0, fetchCount.get())
     }
 
+    private fun detailHtml(second: Boolean): String {
+        val pid = if (second) "22" else "tpc"
+        val name = if (second) "Bob" else "Alice"
+        val uid = if (second) 2 else 1
+        return """<title>Topic</title><div class="pages"><b>${if (second) 2 else 1}</b></div>
+            <div class="read_t" id="readfloor_$pid"><div class="readName"><a href="u/$uid">$name</a></div>
+            <div class="tpc_content">Hello<img src="https://img.moeshare.cc/$name.jpg"></div></div>"""
+    }
+
+    @Test
+    fun historyKeepsOriginalAuthorAndCover() = runTest {
+        val prefs = FakePrefsStore()
+        val net = FakeNetwork({ url -> FetchResult(detailHtml("page-2" in url), url, 200, false) })
+        val repo = MoeRepository(net, prefs, MoeCache())
+        repo.loadThreadDetail("1", 1)
+        repo.loadThreadDetail("1", 2)
+        assertEquals(2, prefs.recordedHistory.size)
+        assertEquals("Alice", prefs.recordedHistory.last().author)
+        assertEquals("https://img.moeshare.cc/Alice.jpg", prefs.recordedHistory.last().coverUrl)
+    }
+
+    @Test
+    fun laterPageUsesOriginalForBookmarkAndFilterEvenAfterCacheEviction() = runTest {
+        val net = FakeNetwork({ url -> FetchResult(detailHtml("page-2" in url), url, 200, false) })
+        val repo = MoeRepository(net, FakePrefsStore(), MoeCache())
+        val first = (repo.loadThreadDetail("1", 1) as RepoResult.Success).data
+        repo.clearAllCache()
+        val second = (repo.loadThreadDetail("1", 2, knownOriginal = first.original) as RepoResult.Success).data
+        val original = requireNotNull(second.original)
+        val bookmark = original.savedEntry("Board")
+        assertEquals("Alice", bookmark.author)
+        assertEquals("https://img.moeshare.cc/Alice.jpg", bookmark.coverUrl)
+        val reply = second.posts.single()
+        assertTrue(!original.matches(reply.copy(author = "Alice")))
+        assertTrue(original.matches(reply.copy(uid = "1", author = "Renamed")))
+        assertTrue(original.matches(reply.copy(uid = "", author = "Alice")))
+        assertTrue(!original.copy(uid = "0", author = "匿名").matches(reply.copy(uid = "0", author = "匿名")))
+    }
+
+    @Test
+    fun missingOriginalDoesNotOverwriteHistory() = runTest {
+        val prefs = FakePrefsStore()
+        val net = FakeNetwork({ url -> FetchResult(detailHtml(true), url, 200, false) })
+        val repo = MoeRepository(net, prefs, MoeCache())
+        repo.loadThreadDetail("1", 2)
+        assertTrue(prefs.recordedHistory.isEmpty())
+    }
+
+    @Test
+    fun rejectedOrUnconfirmedReplyKeepsCache() = runTest {
+        val cache = MoeCache()
+        cache.putDetail("1", MoeParser.parseThreadDetail(detailHtml(false), "1"))
+        for (response in listOf(
+            FetchResult("<p>回复失败：内容太短</p>", "post.php", 200, false),
+            FetchResult("未知结果", "post.php", 200, false),
+            FetchResult("<div class='tpc_content'>回复成功</div>", "read.php?tid=1", 200, false),
+            FetchResult("发帖成功", "post.php", 500, false),
+            FetchResult("<div class='tip-content'>操作完成失败</div>", "post.php", 200, false)
+        )) {
+            val net = FakeNetwork({ error("unexpected GET") }, { _, _ -> response })
+            val result = MoeRepository(net, FakePrefsStore(), cache).submitReply("1", "2", "Topic", "Hi", "")
+            assertTrue(result.toString(), result is RepoResult.Error)
+            assertTrue(cache.getDetail("1") != null)
+            assertEquals(1, net.postCalls.size)
+        }
+    }
+
+    @Test
+    fun confirmedReplyInvalidatesCache() = runTest {
+        val cache = MoeCache()
+        cache.putDetail("1", MoeParser.parseThreadDetail(detailHtml(false), "1"))
+        val net = FakeNetwork({ error("unexpected GET") }, { url, _ ->
+            FetchResult("<div class='tip-content'>回复成功！</div>", url, 200, false)
+        })
+        val result = MoeRepository(net, FakePrefsStore(), cache).submitReply("1", "2", "Topic", "Hi", "")
+        assertEquals(RepoResult.Success("回复成功"), result)
+        assertEquals(null, cache.getDetail("1"))
+    }
+
     @Test
     fun search_recordsHistoryAndSubmitsVerifyHash() = runTest {
         val prefs = FakePrefsStore()

@@ -155,7 +155,8 @@ class MoeRepository(
         tid: String,
         page: Int,
         forceRefresh: Boolean = false,
-        boardNameHint: String = ""
+        boardNameHint: String = "",
+        knownOriginal: ThreadMetadata? = null
     ): RepoResult<ThreadDetailResult> {
         if (page == 1 && !forceRefresh) {
             cache.getDetail(tid)?.let { cached ->
@@ -172,28 +173,22 @@ class MoeRepository(
 
         val parsed = withContext(computeDispatcher) { MoeParser.parseThreadDetail(res.html, tid) }
         if (parsed.verifyHash.isNotEmpty()) cachedVerifyHash = parsed.verifyHash
-        if (page == 1 && parsed.posts.isNotEmpty()) {
-            cache.putDetail(tid, parsed)
-            val imgs = parsed.posts.first().images.take(3)
+        val normalized = if (page == 1) parsed else parsed.copy(
+            original = knownOriginal?.takeIf { it.tid == tid } ?: cache.getDetail(tid)?.original ?: parsed.original
+        )
+        if (page == 1 && normalized.posts.isNotEmpty()) {
+            cache.putDetail(tid, normalized)
+            val imgs = normalized.posts.first().images.take(3)
             if (imgs.isNotEmpty()) cache.putImages(tid, imgs)
         }
-        recordHistory(parsed, boardNameHint)
-        return RepoResult.Success(parsed)
+        recordHistory(normalized, boardNameHint)
+        return RepoResult.Success(normalized)
     }
 
     private fun recordHistory(detail: ThreadDetailResult, boardNameHint: String) {
-        if (detail.title.isBlank()) return
-        val firstPost = detail.posts.firstOrNull()
-        prefs.recordReadingHistory(
-            SavedThreadEntry(
-                tid = detail.tid,
-                title = detail.title,
-                boardName = boardNameHint,
-                author = firstPost?.author.orEmpty(),
-                coverUrl = firstPost?.images?.firstOrNull().orEmpty(),
-                savedAtMillis = System.currentTimeMillis()
-            )
-        )
+        val original = detail.original ?: return
+        if (original.title.isBlank() || detail.posts.isEmpty()) return
+        prefs.recordReadingHistory(original.savedEntry(boardNameHint))
     }
 
     suspend fun purchaseFloor(
@@ -354,15 +349,17 @@ class MoeRepository(
             )
         )
         if (res.needsChallenge) return RepoResult.NeedsChallenge(threadUrl(tid, 1))
-        cache.invalidateThread(tid)
-
-        return if (res.html.contains("发帖成功") || res.html.contains("操作完成") || res.finalUrl.contains("read")) {
-            RepoResult.Success("回复成功")
-        } else if (res.html.isEmpty()) {
-            RepoResult.Error(res.error ?: "回复提交失败")
-        } else {
-            RepoResult.Success("已提交，正在刷新楼层")
+        val unknown = "未能确认回复结果，请先查看原帖，避免重复提交"
+        if (res.statusCode !in 200..299 || res.html.isBlank() || res.error != null) {
+            return RepoResult.Error(res.error?.let { "$it。$unknown" } ?: unknown)
         }
+        val message = withContext(computeDispatcher) { MoeParser.replyMessage(res.html) }
+            ?: return RepoResult.Error(unknown)
+        if (!Regex("(?:发帖成功|回复成功|操作完成)[!！。.]*").matches(message)) {
+            return RepoResult.Error(message.take(180))
+        }
+        cache.invalidateThread(tid)
+        return RepoResult.Success("回复成功")
     }
 
     suspend fun loadUserProfile(): RepoResult<UserProfile> {

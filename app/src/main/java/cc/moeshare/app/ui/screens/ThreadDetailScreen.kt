@@ -306,14 +306,9 @@ fun ThreadDetailScreen(
                     .widthIn(max = 740.dp)
                     .fillMaxSize()
             ) {
-                val visiblePosts = remember(state.posts, state.onlyOp) {
-                    if (!state.onlyOp) {
-                        state.posts
-                    } else {
-                        val opName = state.posts.firstOrNull { it.floorLabel == "楼主" }?.author
-                        state.posts.filter {
-                            it.floorLabel == "楼主" || (opName != null && it.author == opName)
-                        }
+                val visiblePosts = remember(state.posts, state.onlyOp, state.original) {
+                    if (!state.onlyOp) state.posts else state.posts.filter { post ->
+                        state.original?.matches(post) ?: (post.pid == "tpc" || post.floorLabel == "楼主")
                     }
                 }
 
@@ -475,10 +470,14 @@ private fun ReplyBottomSheet(
 ) {
     val c = MoeTheme.colors
     var text by remember(initialText) { mutableStateOf(initialText) }
-    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val submitting = androidx.compose.runtime.rememberUpdatedState(isSubmitting)
+    val sheetState = rememberModalBottomSheetState(
+        skipPartiallyExpanded = true,
+        confirmValueChange = { !submitting.value || it != androidx.compose.material3.SheetValue.Hidden }
+    )
 
     ModalBottomSheet(
-        onDismissRequest = onDismiss,
+        onDismissRequest = { if (!isSubmitting) onDismiss() },
         sheetState = sheetState,
         containerColor = c.surface
     ) {
@@ -506,6 +505,7 @@ private fun ReplyBottomSheet(
             OutlinedTextField(
                 value = text,
                 onValueChange = { text = it },
+                readOnly = isSubmitting,
                 placeholder = { Text("输入回复内容，支持简洁讨论...") },
                 minLines = 4,
                 maxLines = 8,

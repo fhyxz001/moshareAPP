@@ -8,7 +8,7 @@ import cc.moeshare.app.data.MoeRepository
 import cc.moeshare.app.data.PostFloor
 import cc.moeshare.app.data.PurchaseOutcome
 import cc.moeshare.app.data.RepoResult
-import cc.moeshare.app.data.SavedThreadEntry
+import cc.moeshare.app.data.ThreadMetadata
 import cc.moeshare.app.net.WebSessionManager
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -26,6 +26,7 @@ data class ThreadDetailUiState(
     val currentPage: Int = 1,
     val totalPages: Int = 1,
     val posts: List<PostFloor> = emptyList(),
+    val original: ThreadMetadata? = null,
     val onlyOp: Boolean = false,
     val isBookmarked: Boolean = false,
     val isLoading: Boolean = true,
@@ -81,12 +82,13 @@ class ThreadDetailViewModel(
         )
 
         loadJob = viewModelScope.launch {
-            when (val res = repository.loadThreadDetail(tid, page, forceRefresh, boardNameHint)) {
+            when (val res = repository.loadThreadDetail(tid, page, forceRefresh, boardNameHint, cur.original)) {
                 is RepoResult.Success -> {
                     val d = res.data
                     _uiState.value = _uiState.value.copy(
                         fid = d.fid.ifEmpty { _uiState.value.fid },
                         title = d.title.ifEmpty { _uiState.value.title },
+                        original = d.original ?: _uiState.value.original,
                         verifyHash = d.verifyHash.ifEmpty { _uiState.value.verifyHash },
                         currentPage = d.currentPage,
                         totalPages = d.totalPages,
@@ -123,17 +125,17 @@ class ThreadDetailViewModel(
 
     fun toggleBookmark() {
         val st = _uiState.value
-        val firstPost = st.posts.firstOrNull()
-        val added = prefs.toggleBookmark(
-            SavedThreadEntry(
-                tid = st.tid,
-                title = st.title,
-                boardName = boardNameHint,
-                author = firstPost?.author.orEmpty(),
-                coverUrl = firstPost?.images?.firstOrNull().orEmpty(),
-                savedAtMillis = System.currentTimeMillis()
-            )
-        )
+        val added = when {
+            prefs.isBookmarked(tid) -> {
+                prefs.removeBookmark(tid)
+                false
+            }
+            st.original != null -> prefs.toggleBookmark(st.original.copy(title = st.title).savedEntry(boardNameHint))
+            else -> {
+                _uiState.value = st.copy(toastMessage = "尚未获取楼主信息，请刷新第一页后再收藏")
+                return
+            }
+        }
         _uiState.value = st.copy(
             isBookmarked = added,
             toastMessage = if (added) "已加入收藏" else "已取消收藏"
@@ -217,6 +219,7 @@ class ThreadDetailViewModel(
 
     fun submitReply(content: String, onComplete: () -> Unit) {
         val st = _uiState.value
+        if (st.isSubmittingReply) return
         _uiState.value = st.copy(isSubmittingReply = true)
         viewModelScope.launch {
             when (val res = repository.submitReply(st.tid, st.fid, st.title, content, st.verifyHash)) {

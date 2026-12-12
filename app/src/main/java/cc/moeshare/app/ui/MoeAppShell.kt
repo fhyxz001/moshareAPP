@@ -17,11 +17,9 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Bolt
 import androidx.compose.material.icons.outlined.Dashboard
 import androidx.compose.material.icons.outlined.Person
-import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.rounded.Bolt
 import androidx.compose.material.icons.rounded.Dashboard
 import androidx.compose.material.icons.rounded.Person
-import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -45,13 +43,11 @@ import cc.moeshare.app.ui.screens.BoardsScreen
 import cc.moeshare.app.ui.screens.ImageViewerScreen
 import cc.moeshare.app.ui.screens.ProfileScreen
 import cc.moeshare.app.ui.screens.SavedThreadsScreen
-import cc.moeshare.app.ui.screens.SearchScreen
 import cc.moeshare.app.ui.screens.ThreadDetailScreen
 import cc.moeshare.app.ui.screens.ThreadListScreen
 import cc.moeshare.app.ui.theme.MoeTheme
 import cc.moeshare.app.ui.viewmodel.BoardsViewModel
 import cc.moeshare.app.ui.viewmodel.ProfileViewModel
-import cc.moeshare.app.ui.viewmodel.SearchViewModel
 import cc.moeshare.app.ui.viewmodel.ThreadDetailViewModel
 import cc.moeshare.app.ui.viewmodel.ThreadListViewModel
 
@@ -227,10 +223,6 @@ private fun HomeTabsContainer(
         viewModelStoreOwner = homeOwner,
         factory = remember { BoardsViewModel.Factory(container.repository, container.session) }
     )
-    val searchVm: SearchViewModel = viewModel(
-        viewModelStoreOwner = homeOwner,
-        factory = remember { SearchViewModel.Factory(container.repository, container.prefs) }
-    )
     val profileVm: ProfileViewModel = viewModel(
         viewModelStoreOwner = homeOwner,
         factory = remember { ProfileViewModel.Factory(container.repository, container.session, container.prefs) }
@@ -248,23 +240,12 @@ private fun HomeTabsContainer(
                         viewModel = boardsVm,
                         onBoardClick = onOpenBoard,
                         onAnnouncementClick = { ann -> onOpenThread(ann.tid, ann.title, "站内公告") },
-                        onQuickSearchClick = { onSelectTab(HomeTab.SEARCH) },
                         onSessionPillClick = {
                             if (container.session.hasLoginCookie()) {
                                 onSelectTab(HomeTab.PROFILE)
                             } else {
                                 onOpenLogin()
                             }
-                        },
-                        onOpenWebClick = onOpenWeb
-                    )
-
-                    HomeTab.SEARCH -> SearchScreen(
-                        viewModel = searchVm,
-                        viewMode = viewMode,
-                        onToggleViewMode = onToggleViewMode,
-                        onThreadClick = { item ->
-                            onOpenThread(item.tid, item.title, item.boardName)
                         },
                         onOpenWebClick = onOpenWeb
                     )
@@ -289,7 +270,6 @@ private fun HomeTabsContainer(
         ) {
             val navItems = listOf(
                 Triple(HomeTab.BOARDS, Icons.Rounded.Dashboard, Icons.Outlined.Dashboard),
-                Triple(HomeTab.SEARCH, Icons.Rounded.Search, Icons.Outlined.Search),
                 Triple(HomeTab.PROFILE, Icons.Rounded.Person, Icons.Outlined.Person)
             )
             for ((tab, selectedIcon, unselectedIcon) in navItems) {

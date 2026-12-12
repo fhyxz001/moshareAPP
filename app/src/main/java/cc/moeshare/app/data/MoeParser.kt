@@ -602,7 +602,11 @@ object MoeParser {
             currentPage = curPage,
             totalPages = totalPages,
             posts = posts,
-            isLoggedIn = isLoggedIn
+            isLoggedIn = isLoggedIn,
+            original = (posts.firstOrNull { it.pid == "tpc" }
+                ?: posts.firstOrNull { it.floorLabel == "楼主" })?.let {
+                ThreadMetadata(tid, title, it.uid, it.author, it.images.firstOrNull().orEmpty())
+            }
         )
     }
 
@@ -873,6 +877,18 @@ object MoeParser {
             onlineHours = extractStat("在线时间"),
             checkInDays = extractStat("本月打卡")
         )
+    }
+
+    internal fun replyMessage(html: String): String? {
+        val doc = Jsoup.parse(html, BASE_URL)
+        // A redirected thread can contain arbitrary text, including success messages in replies.
+        if (doc.selectFirst(".read_t, .tpc_content, textarea") != null) return null
+        val notice = doc.selectFirst(".tip-content")?.text()?.trim()
+        if (notice != null) return notice.takeIf { it.isNotBlank() }
+        val text = doc.body().text().trim()
+        return text.takeIf {
+            it.length in 1..180 && (it.startsWith("回复") || it.startsWith("发帖") || it.startsWith("操作"))
+        }
     }
 
     private fun detectNoticeMessage(doc: Document): String? {

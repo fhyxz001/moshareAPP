@@ -171,8 +171,30 @@ data class ThreadDetailResult(
     val totalPages: Int,
     val posts: List<PostFloor>,
     val isLoggedIn: Boolean,
-    val noticeMessage: String? = null
+    val noticeMessage: String? = null,
+    val original: ThreadMetadata? = null
 )
+
+@Immutable
+data class ThreadMetadata(
+    val tid: String,
+    val title: String,
+    val uid: String,
+    val author: String,
+    val coverUrl: String
+) {
+    fun matches(post: PostFloor): Boolean {
+        if (post.pid == "tpc") return true
+        if (uid.isNotBlank() && uid != "0" && post.uid.isNotBlank() && post.uid != "0") {
+            return uid == post.uid
+        }
+        return author.isNotBlank() && author != "匿名" && author == post.author
+    }
+
+    fun savedEntry(boardName: String) = SavedThreadEntry(
+        tid, title, boardName, author, coverUrl, System.currentTimeMillis()
+    )
+}
 
 @Immutable
 data class UserProfile(

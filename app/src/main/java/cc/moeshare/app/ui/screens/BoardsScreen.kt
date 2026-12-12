@@ -38,7 +38,6 @@ import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material.icons.rounded.PhotoLibrary
 import androidx.compose.material.icons.rounded.Public
 import androidx.compose.material.icons.rounded.QuestionAnswer
-import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.SportsEsports
 import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material.icons.rounded.Translate
@@ -73,7 +72,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import cc.moeshare.app.data.ForumBoard
-import cc.moeshare.app.data.SiteStats
 import cc.moeshare.app.data.ThreadItem
 import cc.moeshare.app.ui.components.MoeBrandMark
 import cc.moeshare.app.ui.components.MoePillBadge
@@ -87,7 +85,6 @@ fun BoardsScreen(
     viewModel: BoardsViewModel,
     onBoardClick: (ForumBoard) -> Unit,
     onAnnouncementClick: (ThreadItem) -> Unit,
-    onQuickSearchClick: () -> Unit,
     onSessionPillClick: () -> Unit,
     onOpenWebClick: (url: String, title: String) -> Unit
 ) {
@@ -190,43 +187,6 @@ fun BoardsScreen(
                     contentPadding = PaddingValues(14.dp),
                     verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
-                    // Quick Search Bar Entry
-                    item(key = "quick_search") {
-                        Surface(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clip(RoundedCornerShape(14.dp))
-                                .clickable(onClick = onQuickSearchClick),
-                            color = c.surface,
-                            shape = RoundedCornerShape(14.dp),
-                            border = BorderStroke(1.dp, c.border)
-                        ) {
-                            Row(
-                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(10.dp)
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Rounded.Search,
-                                    contentDescription = null,
-                                    tint = c.orange,
-                                    modifier = Modifier.size(19.dp)
-                                )
-                                Text(
-                                    text = "搜索漫画、汉化发布或作者...",
-                                    color = c.textMuted,
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    modifier = Modifier.weight(1f)
-                                )
-                                MoePillBadge(
-                                    text = "简繁搜索",
-                                    containerColor = c.surfaceAlt,
-                                    contentColor = c.textSecondary
-                                )
-                            }
-                        }
-                    }
-
                     // Challenge / Error Banner if triggered
                     if (state.challengeUrl != null || state.errorMessage != null) {
                         item(key = "notice") {
@@ -239,13 +199,6 @@ fun BoardsScreen(
                                 },
                                 onRetryClick = { viewModel.refresh() }
                             )
-                        }
-                    }
-
-                    // Site Stats Strip
-                    if (state.stats.todayPosts != "-" || state.stats.totalTopics != "-") {
-                        item(key = "site_stats") {
-                            SiteStatsStrip(stats = state.stats)
                         }
                     }
 
@@ -367,55 +320,6 @@ fun BoardsScreen(
                 }
             }
         }
-    }
-}
-
-@Composable
-private fun SiteStatsStrip(stats: SiteStats) {
-    val c = MoeTheme.colors
-    Surface(
-        color = c.surface,
-        shape = RoundedCornerShape(14.dp),
-        border = BorderStroke(1.dp, c.border),
-        modifier = Modifier.fillMaxWidth()
-    ) {
-        Row(
-            modifier = Modifier.padding(vertical = 10.dp, horizontal = 8.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            StatMiniCell("今日发帖", stats.todayPosts, c.orange, Modifier.weight(1f))
-            StatMiniCell("昨日发帖", stats.yesterdayPosts, c.teal, Modifier.weight(1f))
-            StatMiniCell("总主题", stats.totalTopics, c.textPrimary, Modifier.weight(1f))
-            StatMiniCell("当前在线", stats.onlineUsers, c.digest, Modifier.weight(1f))
-        }
-    }
-}
-
-@Composable
-private fun StatMiniCell(
-    label: String,
-    value: String,
-    accent: Color,
-    modifier: Modifier = Modifier
-) {
-    val c = MoeTheme.colors
-    Column(
-        modifier = modifier,
-        horizontalAlignment = Alignment.CenterHorizontally
-    ) {
-        Text(
-            text = value,
-            color = accent,
-            style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis
-        )
-        Spacer(modifier = Modifier.height(2.dp))
-        Text(
-            text = label,
-            color = c.textMuted,
-            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Normal)
-        )
     }
 }
 

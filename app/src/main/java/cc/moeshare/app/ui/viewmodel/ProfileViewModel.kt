@@ -200,40 +200,7 @@ class ProfileViewModel(
                         .connectTimeout(10, TimeUnit.SECONDS)
                         .readTimeout(15, TimeUnit.SECONDS)
                         .build()
-                    val req = Request.Builder()
-                        .url("https://api.github.com/repos/fhyxz001/moshareAPP/releases/latest")
-                        .header("Accept", "application/vnd.github+json")
-                        .header("User-Agent", "MoeShareAPP/${BuildConfig.VERSION_NAME}")
-                        .build()
-                    client.newCall(req).execute().use { resp ->
-                        if (!resp.isSuccessful) error("HTTP ${resp.code}")
-                        val body = resp.body?.string().orEmpty()
-                        val json = JSONObject(body)
-                        val tag = json.optString("tag_name").trim()
-                        val cleanLatest = normalizeVersion(tag)
-                        val htmlUrl = json.optString("html_url")
-                            .ifBlank { "https://github.com/fhyxz001/moshareAPP/releases" }
-                        val notes = json.optString("body").trim()
-                        var apkUrl: String? = null
-                        val assets = json.optJSONArray("assets")
-                        if (assets != null) {
-                            for (i in 0 until assets.length()) {
-                                val asset = assets.optJSONObject(i) ?: continue
-                                val name = asset.optString("name")
-                                val dl = asset.optString("browser_download_url")
-                                if (name.endsWith(".apk", ignoreCase = true) && dl.isNotBlank()) {
-                                    apkUrl = dl
-                                    break
-                                }
-                            }
-                        }
-                        AppUpdateInfo(
-                            latestVersion = cleanLatest.ifEmpty { tag },
-                            releaseUrl = htmlUrl,
-                            downloadUrl = apkUrl,
-                            releaseNotes = notes
-                        )
-                    }
+                    fetchLatestRelease(client)
                 }
             }
 
@@ -259,6 +226,67 @@ class ProfileViewModel(
                 }
             )
         }
+    }
+
+    private fun fetchLatestRelease(client: OkHttpClient): AppUpdateInfo {
+        val latestReq = Request.Builder()
+            .url("https://api.github.com/repos/fhyxz001/moshareAPP/releases/latest")
+            .header("Accept", "application/vnd.github+json")
+            .header("User-Agent", "MoeShareAPP/${BuildConfig.VERSION_NAME}")
+            .build()
+        client.newCall(latestReq).execute().use { resp ->
+            if (resp.isSuccessful) {
+                val body = resp.body?.string().orEmpty()
+                if (body.isNotBlank()) {
+                    return parseReleaseJson(JSONObject(body))
+                }
+            }
+        }
+
+        // Fallback to releases list (includes pre-releases such as v1.0.17-9139690)
+        val listReq = Request.Builder()
+            .url("https://api.github.com/repos/fhyxz001/moshareAPP/releases?per_page=10")
+            .header("Accept", "application/vnd.github+json")
+            .header("User-Agent", "MoeShareAPP/${BuildConfig.VERSION_NAME}")
+            .build()
+        client.newCall(listReq).execute().use { resp ->
+            if (!resp.isSuccessful) error("HTTP ${resp.code}")
+            val body = resp.body?.string().orEmpty()
+            val arr = org.json.JSONArray(body)
+            for (i in 0 until arr.length()) {
+                val obj = arr.optJSONObject(i) ?: continue
+                if (obj.optBoolean("draft", false)) continue
+                return parseReleaseJson(obj)
+            }
+            error("No release found")
+        }
+    }
+
+    private fun parseReleaseJson(json: JSONObject): AppUpdateInfo {
+        val tag = json.optString("tag_name").trim()
+        val cleanLatest = normalizeVersion(tag)
+        val htmlUrl = json.optString("html_url")
+            .ifBlank { "https://github.com/fhyxz001/moshareAPP/releases" }
+        val notes = json.optString("body").trim()
+        var apkUrl: String? = null
+        val assets = json.optJSONArray("assets")
+        if (assets != null) {
+            for (i in 0 until assets.length()) {
+                val asset = assets.optJSONObject(i) ?: continue
+                val name = asset.optString("name")
+                val dl = asset.optString("browser_download_url")
+                if (name.endsWith(".apk", ignoreCase = true) && dl.isNotBlank()) {
+                    apkUrl = dl
+                    break
+                }
+            }
+        }
+        return AppUpdateInfo(
+            latestVersion = cleanLatest.ifEmpty { tag },
+            releaseUrl = htmlUrl,
+            downloadUrl = apkUrl,
+            releaseNotes = notes
+        )
     }
 
     private fun normalizeVersion(raw: String): String {

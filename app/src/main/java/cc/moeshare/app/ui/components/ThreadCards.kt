@@ -62,11 +62,6 @@ fun ThreadListCard(
     modifier: Modifier = Modifier
 ) {
     val c = MoeTheme.colors
-    LaunchedEffect(item.tid, coverChecked) {
-        if (!item.isAnnouncement && !coverChecked && coverImages.isEmpty()) {
-            onRequestCover(item)
-        }
-    }
 
     Surface(
         modifier = modifier
@@ -108,55 +103,6 @@ fun ThreadListCard(
                 maxLines = 3,
                 overflow = TextOverflow.Ellipsis
             )
-
-            if (coverImages.isNotEmpty()) {
-                Spacer(modifier = Modifier.height(10.dp))
-                val shown = coverImages.take(3)
-                if (shown.size == 1) {
-                    SubcomposeAsyncImage(
-                        model = shown[0],
-                        contentDescription = item.title,
-                        contentScale = ContentScale.Crop,
-                        loading = {
-                            ShimmerBox(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .height(176.dp),
-                                shape = RoundedCornerShape(12.dp)
-                            )
-                        },
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(176.dp)
-                            .clip(RoundedCornerShape(12.dp))
-                    )
-                } else {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(6.dp)
-                    ) {
-                        for (url in shown) {
-                            SubcomposeAsyncImage(
-                                model = url,
-                                contentDescription = item.title,
-                                contentScale = ContentScale.Crop,
-                                loading = {
-                                    ShimmerBox(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .height(112.dp),
-                                        shape = RoundedCornerShape(10.dp)
-                                    )
-                                },
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .height(112.dp)
-                                    .clip(RoundedCornerShape(10.dp))
-                            )
-                        }
-                    }
-                }
-            }
 
             Spacer(modifier = Modifier.height(11.dp))
 
