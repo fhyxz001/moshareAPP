@@ -271,6 +271,13 @@ private fun SavedThreadRow(
                     color = c.textMuted,
                     style = MaterialTheme.typography.bodySmall
                 )
+                entry.position?.let { position ->
+                    Text(
+                        "上次读到第 ${position.page} 页 · ${position.floorLabel}",
+                        color = c.action,
+                        style = MaterialTheme.typography.labelMedium
+                    )
+                }
             }
 
             if (showRemoveBookmark) {

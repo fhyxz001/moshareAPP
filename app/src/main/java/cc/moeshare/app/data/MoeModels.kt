@@ -232,5 +232,15 @@ data class SavedThreadEntry(
     val boardName: String = "",
     val author: String = "",
     val coverUrl: String = "",
-    val savedAtMillis: Long = 0L
+    val savedAtMillis: Long = 0L,
+    val position: ReadingPosition? = null
 )
+
+@Immutable
+data class ReadingPosition(val page: Int, val pid: String, val floorLabel: String) {
+    fun resolveIndex(posts: List<PostFloor>): Int? {
+        val index = posts.indexOfFirst { it.pid == pid }
+        return index.takeIf { it >= 0 }
+            ?: posts.indexOfFirst { floorLabel.isNotBlank() && it.floorLabel == floorLabel }.takeIf { it >= 0 }
+    }
+}

@@ -190,8 +190,19 @@ class AppPreferences(context: Context) : MoePrefsStore {
 
     override fun recordReadingHistory(entry: SavedThreadEntry) {
         if (entry.tid.isBlank() || entry.title.isBlank()) return
-        val next = (listOf(entry.copy(savedAtMillis = System.currentTimeMillis())) +
+        val previous = _readingHistory.value.firstOrNull { it.tid == entry.tid }
+        val updated = entry.copy(savedAtMillis = System.currentTimeMillis(), position = previous?.position)
+        val next = (listOf(updated) +
             _readingHistory.value.filterNot { it.tid == entry.tid }).take(MAX_HISTORY)
+        _readingHistory.value = next
+        writeSavedList(KEY_HISTORY, next)
+    }
+
+    fun savePosition(tid: String, position: ReadingPosition) {
+        val history = _readingHistory.value
+        val entry = history.firstOrNull { it.tid == tid } ?: return
+        if (entry.position == position) return
+        val next = history.map { if (it.tid == tid) it.copy(position = position) else it }
         _readingHistory.value = next
         writeSavedList(KEY_HISTORY, next)
     }
@@ -233,7 +244,8 @@ class AppPreferences(context: Context) : MoePrefsStore {
                                 boardName = obj.optString("boardName"),
                                 author = obj.optString("author"),
                                 coverUrl = obj.optString("coverUrl"),
-                                savedAtMillis = obj.optLong("savedAtMillis")
+                                savedAtMillis = obj.optLong("savedAtMillis"),
+                                position = obj.optJSONObject("position")?.toReadingPosition()
                             )
                         )
                     }
@@ -253,9 +265,17 @@ class AppPreferences(context: Context) : MoePrefsStore {
                     put("author", item.author)
                     put("coverUrl", item.coverUrl)
                     put("savedAtMillis", item.savedAtMillis)
+                    item.position?.let { put("position", it.toJson()) }
                 }
             )
         }
         prefs.edit().putString(key, arr.toString()).apply()
     }
 }
+
+internal fun ReadingPosition.toJson() = JSONObject()
+    .put("page", page).put("pid", pid).put("floorLabel", floorLabel)
+
+internal fun JSONObject.toReadingPosition(): ReadingPosition? =
+    ReadingPosition(optInt("page"), optString("pid"), optString("floorLabel"))
+        .takeIf { it.page > 0 && it.pid.isNotBlank() }

@@ -54,6 +54,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.derivedStateOf
@@ -61,7 +62,9 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
@@ -70,6 +73,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import cc.moeshare.app.MoeApp
 import cc.moeshare.app.data.MoeParser
 import cc.moeshare.app.data.PostFloor
@@ -100,7 +105,7 @@ fun ThreadDetailScreen(
     val c = MoeTheme.colors
     val ctx = LocalContext.current
     val state by viewModel.uiState.collectAsState()
-    val listState = rememberLazyListState()
+    val listState = rememberLazyListState(viewModel.viewport.index, viewModel.viewport.offset)
     val scope = rememberCoroutineScope()
     val showScrollTop by remember {
         derivedStateOf { listState.firstVisibleItemIndex > 1 }
@@ -120,9 +125,44 @@ fun ThreadDetailScreen(
         }
     }
 
-    LaunchedEffect(state.currentPage, state.posts.firstOrNull()?.pid) {
-        if (state.posts.isNotEmpty()) {
+    var displayedPage by rememberSaveable(state.tid) { mutableStateOf(viewModel.viewport.page) }
+    DisposableEffect(viewModel, listState) {
+        onDispose {
+            viewModel.rememberViewport(displayedPage, listState.firstVisibleItemIndex, listState.firstVisibleItemScrollOffset)
+        }
+    }
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    val lifecycleState by lifecycle.currentStateFlow.collectAsState()
+    LaunchedEffect(state.currentPage, state.posts, state.pendingJump, state.onlyOp, state.isRefreshing) {
+        if (state.posts.isEmpty() || state.isRefreshing) return@LaunchedEffect
+        val page = state.currentPage
+        val posts = state.posts
+        val jump = state.pendingJump
+        if (jump != null) {
+            val index = jump.resolveIndex(posts)
+            // Item zero is the thread header, not a floor.
+            listState.scrollToItem(index?.plus(1) ?: 0)
+            displayedPage = page
+            viewModel.finishJump(jump, index != null && posts[index].pid == jump.pid)
+            return@LaunchedEffect
+        }
+        if (displayedPage != page) {
             listState.scrollToItem(0)
+            displayedPage = page
+        }
+        // Use the rendered PID, not an index into the unfiltered list. Never
+        // replace a saved position just because page one was opened again.
+        snapshotFlow {
+            val first = listState.firstVisibleItemIndex
+            when {
+                listState.isScrollInProgress && lifecycleState.isAtLeast(Lifecycle.State.RESUMED) -> null
+                !listState.canScrollForward && listState.canScrollBackward ->
+                    listState.layoutInfo.visibleItemsInfo.lastOrNull { it.key != "bottom_space" }?.key
+                first == 0 && page == 1 -> null
+                else -> listState.layoutInfo.visibleItemsInfo.firstOrNull { it.index == first.coerceAtLeast(1) }?.key
+            }
+        }.collect { pid ->
+            posts.firstOrNull { it.pid == pid && it.pid != "tpc" }?.let { viewModel.recordPosition(page, it) }
         }
     }
 
@@ -422,6 +462,14 @@ fun ThreadDetailScreen(
                                             color = c.textSecondary,
                                             style = MaterialTheme.typography.bodySmall
                                         )
+                                        state.lastRead?.let { position ->
+                                            TextButton(
+                                                enabled = !state.isRefreshing && state.pendingJump == null,
+                                                onClick = viewModel::jumpToLastRead
+                                            ) {
+                                                Text("跳到上次读到的楼层 · 第 ${position.page} 页 ${position.floorLabel}")
+                                            }
+                                        }
                                     }
                                 }
 

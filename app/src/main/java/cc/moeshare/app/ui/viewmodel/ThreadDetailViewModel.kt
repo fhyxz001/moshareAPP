@@ -7,6 +7,7 @@ import cc.moeshare.app.data.AppPreferences
 import cc.moeshare.app.data.MoeRepository
 import cc.moeshare.app.data.PostFloor
 import cc.moeshare.app.data.PurchaseOutcome
+import cc.moeshare.app.data.ReadingPosition
 import cc.moeshare.app.data.RepoResult
 import cc.moeshare.app.data.ThreadMetadata
 import cc.moeshare.app.net.WebSessionManager
@@ -32,6 +33,8 @@ data class ThreadDetailUiState(
     val currentPage: Int = 1,
     val totalPages: Int = 1,
     val posts: List<PostFloor> = emptyList(),
+    val lastRead: ReadingPosition? = null,
+    val pendingJump: ReadingPosition? = null,
     val original: ThreadMetadata? = null,
     val onlyOp: Boolean = false,
     val isBookmarked: Boolean = false,
@@ -58,12 +61,22 @@ class ThreadDetailViewModel(
     private val _uiState = MutableStateFlow(
         ThreadDetailUiState(
             tid = tid,
+            lastRead = prefs.readingHistory.value.firstOrNull { it.tid == tid }?.position,
             title = initialTitle.ifEmpty { "帖子详情" },
             isBookmarked = prefs.isBookmarked(tid)
         )
     )
     val uiState: StateFlow<ThreadDetailUiState> = _uiState.asStateFlow()
     private var loadJob: Job? = null
+
+    // Only for returning to this navigation entry (e.g. closing the image viewer).
+    data class Viewport(val page: Int, val index: Int, val offset: Int)
+    var viewport = Viewport(1, 0, 0)
+        private set
+
+    fun rememberViewport(page: Int, index: Int, offset: Int) {
+        viewport = Viewport(page, index, offset)
+    }
 
     init {
         loadPage(1, forceRefresh = false)
@@ -77,10 +90,38 @@ class ThreadDetailViewModel(
         }
     }
 
-    fun loadPage(page: Int, forceRefresh: Boolean = false) {
+    fun jumpToLastRead() {
+        val state = _uiState.value
+        val target = state.lastRead ?: return
+        if (state.isRefreshing || state.isLoading) return
+        val page = target.page.coerceAtMost(state.totalPages.coerceAtLeast(1))
+        if (page == state.currentPage) {
+            _uiState.value = state.copy(onlyOp = false, pendingJump = target)
+        } else {
+            loadPage(page, jump = target)
+        }
+    }
+
+    fun finishJump(target: ReadingPosition, exact: Boolean) {
+        val state = _uiState.value
+        if (state.pendingJump != target) return
+        _uiState.value = state.copy(
+            pendingJump = null, lastRead = null,
+            toastMessage = if (exact) null else "原楼层已变动，已跳到第 ${state.currentPage} 页"
+        )
+    }
+
+    fun recordPosition(page: Int, post: PostFloor) {
+        val state = _uiState.value
+        if (page != state.currentPage || state.pendingJump != null || state.isRefreshing) return
+        prefs.savePosition(tid, ReadingPosition(page, post.pid, post.floorLabel))
+    }
+
+    fun loadPage(page: Int, forceRefresh: Boolean = false, jump: ReadingPosition? = null) {
         loadJob?.cancel()
         val cur = _uiState.value
         _uiState.value = cur.copy(
+            pendingJump = null,
             isLoading = cur.posts.isEmpty(),
             isRefreshing = cur.posts.isNotEmpty(),
             noticeMessage = null,
@@ -91,7 +132,13 @@ class ThreadDetailViewModel(
             when (val res = repository.loadThreadDetail(tid, page, forceRefresh, boardNameHint, cur.original)) {
                 is RepoResult.Success -> {
                     val d = res.data
+                    if (jump != null && d.posts.isEmpty()) {
+                        _uiState.value = _uiState.value.copy(isRefreshing = false, toastMessage = d.noticeMessage ?: "未找到楼层，请重试")
+                        return@launch
+                    }
                     _uiState.value = _uiState.value.copy(
+                        pendingJump = jump,
+                        onlyOp = jump == null && _uiState.value.onlyOp,
                         fid = d.fid.ifEmpty { _uiState.value.fid },
                         title = d.title.ifEmpty { _uiState.value.title },
                         original = d.original ?: _uiState.value.original,
@@ -111,11 +158,13 @@ class ThreadDetailViewModel(
                         isLoading = false,
                         isRefreshing = false,
                         challengeUrl = res.targetUrl,
+                        toastMessage = if (jump != null) res.message else null,
                         noticeMessage = res.message
                     )
                 }
                 is RepoResult.Error -> {
                     _uiState.value = _uiState.value.copy(
+                        toastMessage = if (jump != null) res.message else null,
                         isLoading = false,
                         isRefreshing = false,
                         noticeMessage = res.message
