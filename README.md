@@ -1,4 +1,13 @@
-# 萌享 MoeShare 现代化 Android 客户端
+# 萌享 MoeShare · Android + iOS
+
+| 工程 | 说明 | 构建产物 |
+| --- | --- | --- |
+| [Android](Android/) | Kotlin / Jetpack Compose，Android 7.0+ | 已签名 APK |
+| [IOS](IOS/README.md) | SwiftUI / WebKit，iOS 16+ | 未签名 IPA，安装前需自行签名 |
+
+两端支持阅读足迹和跨页续读，进度保存在各自设备上。iOS 版使用原站展示内容，功能范围见 [iOS 说明](IOS/README.md)。
+
+## Android 客户端
 
 基于原站 `https://moeshare.cc` 设计的现代化萌享 Android 客户端，采用 **Jetpack Compose + Material 3 + 分层 MVVM / Repository 架构**重构，提供更流畅的交互体验、更清晰的视觉层次与更完善的核心功能。
 
@@ -20,5 +29,7 @@
 6. **个人中心（我的）**: 展示积分与活跃数据（MB / MD / 国库券 / 打卡 / 活跃度 / 发帖 / 在线时长 / YQBD）、收藏夹与阅读足迹、Bangumi 封面接口设置、Cookie 导入与主题设置。
 
 ## 自动构建与测试
-- 运行单元测试与构建：`./gradlew testDebugUnitTest assembleDebug assembleRelease --no-daemon`
-- 仓库已配置 `.github/workflows/release.yml`：推送至 `main` / `master` 分支时自动执行单元测试、构建并签名发布 `.apk`。
+- 在 `Android/` 目录运行 `./gradlew testDebugUnitTest assembleDebug assembleRelease --no-daemon`。Android Studio 也应打开该目录。
+- 在 `IOS/` 目录运行 `node --test Tests/reader.test.js`；在 macOS 上用 XcodeGen 生成工程并运行 XCTest。
+- [统一工作流](.github/workflows/release.yml) 在推送 `main`、`master`、`v*` 标签或手动触发后并行测试、构建两端。只有两端成功后才在同一个 GitHub Release 发布 APK、IPA 和 `SHA256SUMS`。PR 只测试和构建。macOS 运行器可能计费。
+- 分支构建使用运行编号和提交短哈希生成发布标签，标签构建直接使用所推标签。应用内版本分别在 `Android/app/build.gradle.kts` 和 `IOS/project.yml` 中维护。

@@ -1,0 +1,47 @@
+name: MoeShare
+options:
+  deploymentTarget:
+    iOS: '16.0'
+  bundleIdPrefix: cc.moeshare
+settings:
+  base:
+    SWIFT_VERSION: '5.0'
+    TARGETED_DEVICE_FAMILY: '1,2'
+    MARKETING_VERSION: '1.0.27'
+    CURRENT_PROJECT_VERSION: 1
+    GENERATE_INFOPLIST_FILE: YES
+targets:
+  MoeShare:
+    type: application
+    platform: iOS
+    sources:
+      - path: MoeShare
+        excludes: [Reader.js]
+      - path: MoeShare/Reader.js
+        buildPhase: resources
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: cc.moeshare.ios
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        INFOPLIST_KEY_CFBundleDisplayName: 萌享
+        INFOPLIST_KEY_UILaunchScreen_Generation: YES
+        INFOPLIST_KEY_UIApplicationSceneManifest_Generation: YES
+        INFOPLIST_KEY_UISupportedInterfaceOrientations: UIInterfaceOrientationPortrait UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight UIInterfaceOrientationPortraitUpsideDown
+  MoeShareTests:
+    type: bundle.unit-test
+    platform: iOS
+    sources: [MoeShareTests]
+    dependencies:
+      - target: MoeShare
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: cc.moeshare.ios.tests
+        TEST_HOST: $(BUILT_PRODUCTS_DIR)/MoeShare.app/MoeShare
+        BUNDLE_LOADER: $(TEST_HOST)
+schemes:
+  MoeShare:
+    build:
+      targets:
+        MoeShare: all
+    test:
+      targets: [MoeShareTests]
