@@ -106,7 +106,7 @@ fun SavedThreadsScreen(
                         Text(
                             text = "我的书架",
                             color = c.textPrimary,
-                            style = MaterialTheme.typography.titleLarge,
+                            style = if (isCompact) MaterialTheme.typography.titleMedium else MaterialTheme.typography.titleLarge,
                             modifier = Modifier.weight(1f)
                         )
                         if (selectedTab == 1 && history.isNotEmpty()) {

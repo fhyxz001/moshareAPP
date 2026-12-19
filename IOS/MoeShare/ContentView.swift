@@ -18,22 +18,36 @@ struct ContentView: View {
                     HStack {
                         Text(notice).font(.callout).lineLimit(4)
                         Spacer()
-                        Button("关闭") { browser.notice = nil }
-                    }.padding(10).background(.thinMaterial)
+                        Button("关闭") {
+                            withAnimation(.easeInOut(duration: 0.2)) { browser.notice = nil }
+                        }
+                    }
+                    .padding(10)
+                    .background(.thinMaterial)
+                    .transition(.move(edge: .top).combined(with: .opacity))
                 }
                 if let topic = browser.topic, let last = browser.previous {
                     HStack {
                         Button { browser.resume(topic, last) } label: {
                             Label("跳到上次读到的第 \(last.page) 页 · \(last.label)", systemImage: "bookmark.circle.fill")
+                                .lineLimit(1)
                         }.disabled(browser.loading)
                         Spacer()
-                        Button { browser.previous = nil } label: { Image(systemName: "xmark") }
+                        Button {
+                            withAnimation(.easeInOut(duration: 0.2)) { browser.previous = nil }
+                        } label: { Image(systemName: "xmark") }
                             .accessibilityLabel("收起续读提示")
-                    }.font(.callout).padding(12).background(Color.teal.opacity(0.1))
+                    }
+                    .font(.callout)
+                    .padding(12)
+                    .background(Color.teal.opacity(0.1))
+                    .transition(.move(edge: .top).combined(with: .opacity))
                 }
                 ForumWebView(browser: browser)
                     .overlay(alignment: .top) { if browser.loading { ProgressView().padding(8).background(.regularMaterial, in: Capsule()) } }
             }
+            .animation(.easeInOut(duration: 0.2), value: browser.notice)
+            .animation(.easeInOut(duration: 0.2), value: browser.previous)
             .navigationTitle(browser.topic?.title ?? "萌享")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {

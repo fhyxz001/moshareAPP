@@ -104,7 +104,10 @@ class ThreadListViewModel(
                             preChecked.add(t.tid)
                         }
                     }
-                    val mergedFilters = (data.tabs + data.topicTypes).take(16)
+                    val mergedFilters = (data.tabs + data.topicTypes)
+                        .filter { it.label.isNotBlank() && it.url.isNotBlank() && !it.url.contains("post.php") }
+                        .distinctBy { it.url }
+                        .take(16)
                     val emptyNotice = if (data.threads.isEmpty() && data.subBoards.isEmpty()) {
                         data.noticeMessage ?: "当前版块暂无可显示的主题（若需登录或权限，请先登录或用原网页打开）。"
                     } else null

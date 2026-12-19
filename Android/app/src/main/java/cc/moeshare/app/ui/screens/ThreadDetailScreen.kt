@@ -1,11 +1,18 @@
 package cc.moeshare.app.ui.screens
 
 import android.widget.Toast
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -32,9 +39,11 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.rounded.Reply
 import androidx.compose.material.icons.rounded.Bookmark
 import androidx.compose.material.icons.rounded.BookmarkBorder
+import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.PersonOutline
 import androidx.compose.material.icons.rounded.Public
 import androidx.compose.material3.AlertDialog
@@ -309,14 +318,24 @@ fun ThreadDetailScreen(
                             )
                         }
 
-                        Text(
-                            text = if (showTitleInBar) state.title else "帖子详情",
-                            color = c.textPrimary,
-                            style = if (isCompact) MaterialTheme.typography.titleSmall else MaterialTheme.typography.titleMedium,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
+                        AnimatedContent(
+                            targetState = showTitleInBar,
+                            transitionSpec = {
+                                (fadeIn(tween(180, easing = FastOutSlowInEasing)) +
+                                    slideInVertically(tween(200, easing = FastOutSlowInEasing)) { it / 3 }) togetherWith
+                                    (fadeOut(tween(140)) + slideOutVertically(tween(160)) { -it / 3 })
+                            },
+                            label = "detail_bar_title",
                             modifier = Modifier.weight(1f)
-                        )
+                        ) { showThreadTitle ->
+                            Text(
+                                text = if (showThreadTitle) state.title else "帖子详情",
+                                color = c.textPrimary,
+                                style = if (isCompact) MaterialTheme.typography.titleSmall else MaterialTheme.typography.titleMedium,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
 
                         Spacer(modifier = Modifier.width(if (isCompact) 4.dp else 6.dp))
 
@@ -428,11 +447,19 @@ fun ThreadDetailScreen(
                             DetailSkeleton(pagePadding = pagePadding, itemSpacing = itemSpacing)
                         }
                         state.posts.isEmpty() && state.noticeMessage != null -> {
+                            val hasLogin = MoeApp.instance.session.hasLoginCookie()
                             Box(modifier = Modifier.padding(pagePadding)) {
                                 NoticeCard(
                                     message = if (state.challengeUrl != null) "请完成安全验证以继续阅读" else state.noticeMessage.orEmpty(),
-                                    primaryButtonLabel = if (state.challengeUrl != null) "安全验证" else "登录萌享",
-                                    onPrimaryClick = onNeedLogin,
+                                    primaryButtonLabel = when {
+                                        state.challengeUrl != null -> "安全验证"
+                                        hasLogin -> "原网页打开"
+                                        else -> "登录萌享"
+                                    },
+                                    onPrimaryClick = {
+                                        if (state.challengeUrl != null || !hasLogin) onNeedLogin()
+                                        else onOpenWebClick(viewModel.currentThreadUrl(), state.title)
+                                    },
                                     onRetryClick = { viewModel.loadPage(state.currentPage, forceRefresh = true) }
                                 )
                             }
@@ -463,11 +490,48 @@ fun ThreadDetailScreen(
                                             style = MaterialTheme.typography.bodySmall
                                         )
                                         state.lastRead?.let { position ->
-                                            TextButton(
+                                            val jumpInteraction = remember { MutableInteractionSource() }
+                                            Surface(
+                                                onClick = {
+                                                    if (!state.isRefreshing && state.pendingJump == null) {
+                                                        viewModel.jumpToLastRead()
+                                                    }
+                                                },
                                                 enabled = !state.isRefreshing && state.pendingJump == null,
-                                                onClick = viewModel::jumpToLastRead
+                                                interactionSource = jumpInteraction,
+                                                color = c.tealSoft,
+                                                shape = RoundedCornerShape(10.dp),
+                                                border = BorderStroke(1.dp, c.teal.copy(alpha = 0.25f)),
+                                                modifier = Modifier
+                                                    .fillMaxWidth()
+                                                    .pressScale(jumpInteraction, 0.975f)
                                             ) {
-                                                Text("跳到上次读到的楼层 · 第 ${position.page} 页 ${position.floorLabel}")
+                                                Row(
+                                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp),
+                                                    verticalAlignment = Alignment.CenterVertically,
+                                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                                ) {
+                                                    Icon(
+                                                        imageVector = Icons.Rounded.History,
+                                                        contentDescription = null,
+                                                        tint = c.teal,
+                                                        modifier = Modifier.size(16.dp)
+                                                    )
+                                                    Text(
+                                                        text = "继续阅读 · 第 ${position.page} 页 ${position.floorLabel}",
+                                                        color = c.teal,
+                                                        style = MaterialTheme.typography.labelLarge,
+                                                        maxLines = 1,
+                                                        overflow = TextOverflow.Ellipsis,
+                                                        modifier = Modifier.weight(1f)
+                                                    )
+                                                    Icon(
+                                                        imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+                                                        contentDescription = null,
+                                                        tint = c.teal,
+                                                        modifier = Modifier.size(18.dp)
+                                                    )
+                                                }
                                             }
                                         }
                                     }

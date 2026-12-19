@@ -3,6 +3,7 @@ package cc.moeshare.app.ui.screens
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -61,7 +62,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
@@ -75,9 +75,11 @@ import cc.moeshare.app.ui.components.ScrollToTopPill
 import cc.moeshare.app.ui.components.ThreadListCard
 import cc.moeshare.app.ui.components.ThreadListSkeleton
 import cc.moeshare.app.ui.components.ThreadWaterfallCard
+import cc.moeshare.app.ui.components.ThreadWaterfallSkeleton
 import cc.moeshare.app.ui.components.ViewModeToggleChip
 import cc.moeshare.app.ui.theme.MoeTheme
 import cc.moeshare.app.ui.theme.ScreenWidthClass
+import cc.moeshare.app.ui.theme.pressScale
 import cc.moeshare.app.ui.theme.staggeredEntrance
 import cc.moeshare.app.ui.viewmodel.SearchViewModel
 import kotlinx.coroutines.launch
@@ -196,8 +198,10 @@ fun SearchScreen(
                             modifier = Modifier.weight(1f)
                         )
 
+                        val searchBtnInteraction = remember { MutableInteractionSource() }
                         Button(
                             onClick = { triggerSearch() },
+                            interactionSource = searchBtnInteraction,
                             colors = ButtonDefaults.buttonColors(
                                 containerColor = c.action,
                                 contentColor = MaterialTheme.colorScheme.onPrimary
@@ -206,7 +210,8 @@ fun SearchScreen(
                             contentPadding = PaddingValues(
                                 horizontal = if (widthClass.isCompact) 12.dp else 16.dp,
                                 vertical = 14.dp
-                            )
+                            ),
+                            modifier = Modifier.pressScale(searchBtnInteraction, 0.94f)
                         ) {
                             Text("搜索", fontWeight = FontWeight.SemiBold)
                         }
@@ -218,9 +223,11 @@ fun SearchScreen(
                     ) {
                         listOf("thread" to "搜主题", "user" to "搜作者").forEach { (typeKey, label) ->
                             val selected = state.searchType == typeKey
+                            val chipInteraction = remember { MutableInteractionSource() }
                             FilterChip(
                                 selected = selected,
                                 onClick = { viewModel.setSearchType(typeKey) },
+                                interactionSource = chipInteraction,
                                 label = { Text(label, style = MaterialTheme.typography.labelMedium) },
                                 colors = FilterChipDefaults.filterChipColors(
                                     selectedContainerColor = c.actionSoft,
@@ -233,7 +240,8 @@ fun SearchScreen(
                                     selected = selected,
                                     borderColor = c.border,
                                     selectedBorderColor = c.action.copy(alpha = 0.35f)
-                                )
+                                ),
+                                modifier = Modifier.pressScale(chipInteraction, 0.95f)
                             )
                         }
                         Spacer(modifier = Modifier.weight(1f))
@@ -270,7 +278,11 @@ fun SearchScreen(
 
                 when {
                     state.isLoading && state.items.isEmpty() -> {
-                        ThreadListSkeleton()
+                        if (viewMode == ThreadViewMode.WATERFALL) {
+                            ThreadWaterfallSkeleton()
+                        } else {
+                            ThreadListSkeleton()
+                        }
                     }
                     !state.hasSearched || (state.items.isEmpty() && state.noticeMessage == null) -> {
                         Box(
@@ -279,18 +291,20 @@ fun SearchScreen(
                         ) {
                             LazyColumn(
                                 contentPadding = PaddingValues(pad),
-                                verticalArrangement = Arrangement.spacedBy(14.dp),
+                                verticalArrangement = Arrangement.spacedBy(gap),
                                 modifier = Modifier
                                     .widthIn(max = 760.dp)
                                     .fillMaxSize()
                             ) {
                                 if (state.history.isNotEmpty()) {
-                                    item {
+                                    item(key = "history_card") {
                                         Surface(
                                             color = c.surface,
                                             shape = RoundedCornerShape(16.dp),
                                             border = BorderStroke(1.dp, c.border),
-                                            modifier = Modifier.fillMaxWidth()
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .staggeredEntrance("search_history_card", 0)
                                         ) {
                                             Column(
                                                 modifier = Modifier.padding(14.dp),
@@ -333,13 +347,14 @@ fun SearchScreen(
                                                     verticalArrangement = Arrangement.spacedBy(8.dp)
                                                 ) {
                                                     for (kw in state.history) {
+                                                        val kwInteraction = remember { MutableInteractionSource() }
                                                         Surface(
+                                                            onClick = { triggerSearch(kw) },
+                                                            interactionSource = kwInteraction,
                                                             color = c.surfaceAlt,
                                                             shape = RoundedCornerShape(999.dp),
                                                             border = BorderStroke(1.dp, c.border),
-                                                            modifier = Modifier
-                                                                .clip(RoundedCornerShape(999.dp))
-                                                                .clickable { triggerSearch(kw) }
+                                                            modifier = Modifier.pressScale(kwInteraction, 0.94f)
                                                         ) {
                                                             Row(
                                                                 modifier = Modifier.padding(
@@ -373,12 +388,14 @@ fun SearchScreen(
                                     }
                                 }
 
-                                item {
+                                item(key = "tips_card") {
                                     Surface(
                                         color = c.surface,
                                         shape = RoundedCornerShape(16.dp),
                                         border = BorderStroke(1.dp, c.border),
-                                        modifier = Modifier.fillMaxWidth()
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .staggeredEntrance("search_tips_card", 1)
                                     ) {
                                         Column(
                                             modifier = Modifier.padding(14.dp),
@@ -401,7 +418,10 @@ fun SearchScreen(
                         }
                     }
                     state.items.isEmpty() && state.noticeMessage != null -> {
-                        Box(modifier = Modifier.padding(pad)) {
+                        Box(
+                            modifier = Modifier.fillMaxSize().padding(pad),
+                            contentAlignment = Alignment.TopCenter
+                        ) {
                             NoticeCard(
                                 message = if (state.challengeUrl != null) "请完成安全验证后重试搜索" else state.noticeMessage.orEmpty(),
                                 primaryButtonLabel = if (state.challengeUrl != null) "安全验证" else "打开原站搜索",
@@ -409,7 +429,8 @@ fun SearchScreen(
                                     if (state.challengeUrl != null) onLogin()
                                     else onOpenWebClick("https://moeshare.cc/searcher.php", "萌享搜索")
                                 },
-                                onRetryClick = { triggerSearch() }
+                                onRetryClick = { triggerSearch() },
+                                modifier = Modifier.widthIn(max = 760.dp)
                             )
                         }
                     }

@@ -3,7 +3,7 @@ package cc.moeshare.app.ui
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.Crossfade
+import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
@@ -25,7 +25,8 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Dashboard
 import androidx.compose.material.icons.outlined.Person
@@ -53,6 +54,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.LocalViewModelStoreOwner
@@ -105,19 +107,26 @@ fun MoeAppShell(
         targetState = currentEntry,
         transitionSpec = {
             val isPush = !navVm.isPopTransition
-            val isImageViewer = targetState.route is MoeRoute.ImageViewer || initialState.route is MoeRoute.ImageViewer
+            val enteringImageViewer = targetState.route is MoeRoute.ImageViewer
+            val exitingImageViewer = initialState.route is MoeRoute.ImageViewer
             when {
-                isImageViewer -> {
-                    (fadeIn(tween(220)) + scaleIn(tween(240), initialScale = 0.94f)) togetherWith
+                enteringImageViewer -> {
+                    (fadeIn(tween(220)) + scaleIn(tween(260, easing = FastOutSlowInEasing), initialScale = 0.92f)) togetherWith
                         fadeOut(tween(180))
                 }
+                exitingImageViewer -> {
+                    fadeIn(tween(200)) togetherWith
+                        (fadeOut(tween(190)) + scaleOut(tween(220, easing = FastOutSlowInEasing), targetScale = 0.92f))
+                }
                 isPush -> {
-                    (fadeIn(tween(220)) + slideInHorizontally(tween(260)) { it / 5 }) togetherWith
-                        (fadeOut(tween(180)) + scaleOut(tween(220), targetScale = 0.97f))
+                    (fadeIn(tween(240, easing = FastOutSlowInEasing)) +
+                        slideInHorizontally(tween(280, easing = FastOutSlowInEasing)) { it / 4 }) togetherWith
+                        (fadeOut(tween(190)) + scaleOut(tween(240), targetScale = 0.965f))
                 }
                 else -> {
-                    (fadeIn(tween(200)) + scaleIn(tween(220), initialScale = 0.97f)) togetherWith
-                        (fadeOut(tween(180)) + slideOutHorizontally(tween(240)) { it / 5 })
+                    (fadeIn(tween(220)) + scaleIn(tween(240, easing = FastOutSlowInEasing), initialScale = 0.965f)) togetherWith
+                        (fadeOut(tween(190)) +
+                            slideOutHorizontally(tween(260, easing = FastOutSlowInEasing)) { it / 4 })
                 }
             }
         },
@@ -271,13 +280,18 @@ private fun HomeTabsContainer(
 
     BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
         val widthClass = ScreenWidthClass.fromWidth(maxWidth)
+        val isShortHeight = maxHeight < 460.dp
 
         @Composable
         fun TabContent(modifier: Modifier = Modifier) {
             Box(modifier = modifier) {
-                Crossfade(
+                AnimatedContent(
                     targetState = currentTab,
-                    animationSpec = tween(200),
+                    transitionSpec = {
+                        (fadeIn(tween(200, easing = FastOutSlowInEasing)) +
+                            scaleIn(tween(220, easing = FastOutSlowInEasing), initialScale = 0.985f)) togetherWith
+                            fadeOut(tween(140))
+                    },
                     label = "home_tab"
                 ) { tab ->
                     when (tab) {
@@ -319,21 +333,32 @@ private fun HomeTabsContainer(
             Row(modifier = Modifier.fillMaxSize()) {
                 NavigationRail(
                     containerColor = c.header,
-                    header = {
-                        Column(modifier = Modifier.statusBarsPadding()) {
-                            Spacer(modifier = Modifier.height(10.dp))
-                            MoeBrandMark(size = 34.dp)
-                            Spacer(modifier = Modifier.height(8.dp))
+                    header = if (!isShortHeight) {
+                        {
+                            Column(modifier = Modifier.statusBarsPadding()) {
+                                Spacer(modifier = Modifier.height(10.dp))
+                                MoeBrandMark(size = 34.dp)
+                                Spacer(modifier = Modifier.height(8.dp))
+                            }
                         }
-                    },
-                    modifier = Modifier.fillMaxHeight()
+                    } else null,
+                    modifier = Modifier
+                        .fillMaxHeight()
+                        .verticalScroll(rememberScrollState())
                 ) {
-                    Spacer(modifier = Modifier.weight(0.25f))
+                    if (!isShortHeight) {
+                        Spacer(modifier = Modifier.weight(0.25f))
+                    } else {
+                        Spacer(modifier = Modifier.statusBarsPadding().height(6.dp))
+                    }
                     for ((tab, selectedIcon, unselectedIcon) in navItems) {
                         val selected = currentTab == tab
                         val iconScale by animateFloatAsState(
-                            targetValue = if (selected) 1.04f else 1f,
-                            animationSpec = spring(dampingRatio = Spring.DampingRatioNoBouncy),
+                            targetValue = if (selected) 1.08f else 1f,
+                            animationSpec = spring(
+                                dampingRatio = Spring.DampingRatioMediumBouncy,
+                                stiffness = Spring.StiffnessMediumLow
+                            ),
                             label = "rail_icon_scale"
                         )
                         NavigationRailItem(
@@ -342,7 +367,7 @@ private fun HomeTabsContainer(
                             icon = {
                                 Icon(
                                     imageVector = if (selected) selectedIcon else unselectedIcon,
-                                    contentDescription = null,
+                                    contentDescription = tab.label,
                                     modifier = Modifier.graphicsLayer {
                                         scaleX = iconScale
                                         scaleY = iconScale
@@ -352,6 +377,8 @@ private fun HomeTabsContainer(
                             label = {
                                 Text(
                                     text = tab.label,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
                                     style = MaterialTheme.typography.labelMedium.copy(
                                         fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium
                                     )
@@ -365,9 +392,11 @@ private fun HomeTabsContainer(
                                 unselectedTextColor = c.textMuted
                             )
                         )
-                        Spacer(modifier = Modifier.height(6.dp))
+                        Spacer(modifier = Modifier.height(if (isShortHeight) 2.dp else 6.dp))
                     }
-                    Spacer(modifier = Modifier.weight(1f))
+                    if (!isShortHeight) {
+                        Spacer(modifier = Modifier.weight(1f))
+                    }
                 }
 
                 VerticalDivider(color = c.border)
@@ -393,8 +422,11 @@ private fun HomeTabsContainer(
                     for ((tab, selectedIcon, unselectedIcon) in navItems) {
                         val selected = currentTab == tab
                         val iconScale by animateFloatAsState(
-                            targetValue = if (selected) 1.04f else 1f,
-                            animationSpec = spring(dampingRatio = Spring.DampingRatioNoBouncy),
+                            targetValue = if (selected) 1.08f else 1f,
+                            animationSpec = spring(
+                                dampingRatio = Spring.DampingRatioMediumBouncy,
+                                stiffness = Spring.StiffnessMediumLow
+                            ),
                             label = "nav_icon_scale"
                         )
                         NavigationBarItem(
@@ -410,10 +442,22 @@ private fun HomeTabsContainer(
                                     }
                                 )
                             },
+                            label = {
+                                Text(
+                                    text = tab.label,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    style = MaterialTheme.typography.labelSmall.copy(
+                                        fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium
+                                    )
+                                )
+                            },
                             colors = NavigationBarItemDefaults.colors(
                                 selectedIconColor = c.action,
+                                selectedTextColor = c.action,
                                 indicatorColor = c.accent.copy(alpha = 0.16f),
-                                unselectedIconColor = c.textMuted
+                                unselectedIconColor = c.textMuted,
+                                unselectedTextColor = c.textMuted
                             )
                         )
                     }

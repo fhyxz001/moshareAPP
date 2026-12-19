@@ -13,9 +13,12 @@ import android.text.style.UnderlineSpan
 import android.widget.Toast
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
@@ -28,6 +31,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.selection.SelectionContainer
@@ -74,6 +78,7 @@ import cc.moeshare.app.data.PostContentSegment
 import cc.moeshare.app.data.PostFloor
 import cc.moeshare.app.data.ResourceLink
 import cc.moeshare.app.ui.theme.MoeTheme
+import cc.moeshare.app.ui.theme.pressScale
 import coil.compose.AsyncImage
 import coil.compose.SubcomposeAsyncImage
 import coil.request.ImageRequest
@@ -100,269 +105,281 @@ fun PostFloorCard(
         border = BorderStroke(1.dp, c.border),
         shadowElevation = if (isOp) 1.dp else 0.dp
     ) {
-        Column(modifier = Modifier.padding(16.dp)) {
-            // Author Header
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                AsyncImage(
-                    model = ImageRequest.Builder(ctx)
-                        .data(post.avatarUrl.ifEmpty { R.mipmap.ic_launcher_round })
-                        .crossfade(true)
-                        .error(R.mipmap.ic_launcher_round)
-                        .placeholder(R.mipmap.ic_launcher_round)
-                        .build(),
-                    contentDescription = post.author,
-                    contentScale = ContentScale.Crop,
-                    modifier = Modifier
-                        .size(40.dp)
-                        .clip(CircleShape)
-                        .background(c.surfaceAlt)
-                )
+        BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+            val isCompactCard = maxWidth < 340.dp
+            Column(modifier = Modifier.padding(if (isCompactCard) 12.dp else 16.dp)) {
+                // Author Header
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    AsyncImage(
+                        model = ImageRequest.Builder(ctx)
+                            .data(post.avatarUrl.ifEmpty { R.mipmap.ic_launcher_round })
+                            .crossfade(true)
+                            .error(R.mipmap.ic_launcher_round)
+                            .placeholder(R.mipmap.ic_launcher_round)
+                            .build(),
+                        contentDescription = post.author,
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier
+                            .size(if (isCompactCard) 34.dp else 40.dp)
+                            .clip(CircleShape)
+                            .background(c.surfaceAlt)
+                    )
 
-                Spacer(modifier = Modifier.width(10.dp))
+                    Spacer(modifier = Modifier.width(if (isCompactCard) 8.dp else 10.dp))
 
-                Column(modifier = Modifier.weight(1f)) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp)
-                    ) {
-                        Text(
-                            text = post.author,
-                            modifier = Modifier.weight(1f, fill = false),
-                            color = c.textPrimary,
-                            style = MaterialTheme.typography.titleSmall,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                        if (post.level.isNotEmpty()) {
-                            MoePillBadge(
-                                text = post.level,
-                                containerColor = c.surfaceAlt,
-                                contentColor = c.textSecondary
+                    Column(modifier = Modifier.weight(1f)) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(5.dp)
+                        ) {
+                            Text(
+                                text = post.author,
+                                modifier = Modifier.weight(1f, fill = false),
+                                color = c.textPrimary,
+                                style = MaterialTheme.typography.titleSmall,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            if (post.level.isNotEmpty()) {
+                                MoePillBadge(
+                                    text = post.level,
+                                    containerColor = c.surfaceAlt,
+                                    contentColor = c.textSecondary,
+                                    modifier = Modifier.widthIn(max = if (isCompactCard) 72.dp else 108.dp)
+                                )
+                            }
+                        }
+                        if (post.postTime.isNotEmpty()) {
+                            Spacer(modifier = Modifier.height(2.dp))
+                            Text(
+                                text = post.postTime,
+                                color = c.textMuted,
+                                style = MaterialTheme.typography.bodySmall,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
                             )
                         }
                     }
-                    if (post.postTime.isNotEmpty()) {
-                        Spacer(modifier = Modifier.height(2.dp))
-                        Text(
-                            text = post.postTime,
-                            color = c.textMuted,
-                            style = MaterialTheme.typography.bodySmall
-                        )
-                    }
-                }
 
-                if (post.plainText.isNotBlank()) {
+                    val btnSize = if (isCompactCard) 34.dp else 40.dp
+                    if (post.plainText.isNotBlank()) {
+                        IconButton(
+                            onClick = {
+                                copyToClipboard(ctx, post.plainText)
+                                Toast.makeText(ctx, "已复制楼层文本", Toast.LENGTH_SHORT).show()
+                            },
+                            modifier = Modifier.size(btnSize)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.ContentCopy,
+                                contentDescription = "复制正文",
+                                tint = c.textSecondary,
+                                modifier = Modifier.size(if (isCompactCard) 15.dp else 17.dp)
+                            )
+                        }
+                    }
+
                     IconButton(
-                        onClick = {
-                            copyToClipboard(ctx, post.plainText)
-                            Toast.makeText(ctx, "已复制楼层文本", Toast.LENGTH_SHORT).show()
-                        },
-                        modifier = Modifier.size(40.dp)
+                        onClick = { onQuoteReplyClick(post) },
+                        modifier = Modifier.size(btnSize)
                     ) {
                         Icon(
-                            imageVector = Icons.Rounded.ContentCopy,
-                            contentDescription = "复制正文",
+                            imageVector = Icons.AutoMirrored.Rounded.Reply,
+                            contentDescription = "引用回复",
                             tint = c.textSecondary,
-                            modifier = Modifier.size(17.dp)
+                            modifier = Modifier.size(if (isCompactCard) 18.dp else 20.dp)
                         )
                     }
-                }
 
-                IconButton(
-                    onClick = { onQuoteReplyClick(post) },
-                    modifier = Modifier.size(40.dp)
-                ) {
-                    Icon(
-                        imageVector = Icons.AutoMirrored.Rounded.Reply,
-                        contentDescription = "引用回复",
-                        tint = c.textSecondary,
-                        modifier = Modifier.size(20.dp)
+                    Spacer(modifier = Modifier.width(if (isCompactCard) 2.dp else 4.dp))
+
+                    MoePillBadge(
+                        text = post.floorLabel,
+                        containerColor = if (isOp) c.actionSoft else c.surfaceAlt,
+                        contentColor = if (isOp) c.action else c.textSecondary
                     )
                 }
 
-                Spacer(modifier = Modifier.width(4.dp))
-
-                MoePillBadge(
-                    text = post.floorLabel,
-                    containerColor = if (isOp) c.actionSoft else c.surfaceAlt,
-                    contentColor = if (isOp) c.action else c.textSecondary
-                )
-            }
-
-            // Structured Content Segments
-            val segments = remember(post.pid, post.segments, post.contentHtml) {
-                if (post.segments.isNotEmpty()) {
-                    post.segments
-                } else if (post.contentHtml.isNotBlank()) {
-                    listOf(PostContentSegment.HtmlText(post.contentHtml))
-                } else {
-                    emptyList()
+                // Structured Content Segments
+                val segments = remember(post.pid, post.segments, post.contentHtml) {
+                    if (post.segments.isNotEmpty()) {
+                        post.segments
+                    } else if (post.contentHtml.isNotBlank()) {
+                        listOf(PostContentSegment.HtmlText(post.contentHtml))
+                    } else {
+                        emptyList()
+                    }
                 }
-            }
 
-            if (segments.isNotEmpty()) Spacer(modifier = Modifier.height(14.dp))
-            SelectionContainer {
-                Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                    for (seg in segments) {
-                        when (seg) {
-                            is PostContentSegment.Quote -> {
-                                Surface(
-                                    color = c.surfaceAlt,
-                                    shape = RoundedCornerShape(10.dp),
-                                    modifier = Modifier.fillMaxWidth()
-                                ) {
-                                    Row(
-                                        modifier = Modifier
-                                            .height(IntrinsicSize.Min)
-                                            .padding(12.dp)
+                if (segments.isNotEmpty()) Spacer(modifier = Modifier.height(14.dp))
+                SelectionContainer {
+                    Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                        for (seg in segments) {
+                            when (seg) {
+                                is PostContentSegment.Quote -> {
+                                    Surface(
+                                        color = c.surfaceAlt,
+                                        shape = RoundedCornerShape(10.dp),
+                                        modifier = Modifier.fillMaxWidth()
                                     ) {
-                                        Box(
+                                        Row(
                                             modifier = Modifier
-                                                .width(3.dp)
-                                                .fillMaxHeight()
-                                                .clip(RoundedCornerShape(999.dp))
-                                                .background(if (seg.isPaywallHint) c.accent else c.border)
+                                                .height(IntrinsicSize.Min)
+                                                .padding(12.dp)
+                                        ) {
+                                            Box(
+                                                modifier = Modifier
+                                                    .width(3.dp)
+                                                    .fillMaxHeight()
+                                                    .clip(RoundedCornerShape(999.dp))
+                                                    .background(if (seg.isPaywallHint) c.accent else c.border)
+                                            )
+                                            Spacer(modifier = Modifier.width(10.dp))
+                                            Text(
+                                                text = seg.text,
+                                                color = c.textSecondary,
+                                                style = MaterialTheme.typography.bodyMedium.copy(lineHeight = 22.sp),
+                                                modifier = Modifier.weight(1f)
+                                            )
+                                        }
+                                    }
+                                }
+                                is PostContentSegment.HtmlText -> {
+                                    val annotated = remember(seg.html, c.link) {
+                                        htmlToAnnotatedString(
+                                            html = seg.html,
+                                            linkColor = c.link,
+                                            onUrlTap = onLinkClick
                                         )
-                                        Spacer(modifier = Modifier.width(10.dp))
+                                    }
+                                    if (annotated.isNotEmpty()) {
                                         Text(
-                                            text = seg.text,
-                                            color = c.textSecondary,
-                                            style = MaterialTheme.typography.bodyMedium.copy(lineHeight = 22.sp),
-                                            modifier = Modifier.weight(1f)
+                                            text = annotated,
+                                            color = c.textPrimary,
+                                            style = MaterialTheme.typography.bodyLarge.copy(fontSize = 16.sp, lineHeight = 27.sp)
                                         )
                                     }
                                 }
                             }
-                            is PostContentSegment.HtmlText -> {
-                                val annotated = remember(seg.html, c.link) {
-                                    htmlToAnnotatedString(
-                                        html = seg.html,
-                                        linkColor = c.link,
-                                        onUrlTap = onLinkClick
-                                    )
-                                }
-                                if (annotated.isNotEmpty()) {
-                                    Text(
-                                        text = annotated,
-                                        color = c.textPrimary,
-                                        style = MaterialTheme.typography.bodyLarge.copy(fontSize = 16.sp, lineHeight = 27.sp)
-                                    )
-                                }
-                            }
                         }
                     }
                 }
-            }
 
-            // Inline Image Gallery Strip
-            if (post.images.isNotEmpty()) {
-                Spacer(modifier = Modifier.height(12.dp))
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    if (post.images.size > 1) {
-                        Text(
-                            text = "附图 ${post.images.size} 张 · 点按查看大图",
-                            color = c.textMuted,
-                            style = MaterialTheme.typography.bodySmall
-                        )
-                    }
-                    post.images.take(16).forEachIndexed { idx, imgUrl ->
-                        SubcomposeAsyncImage(
-                            model = imgUrl,
-                            contentDescription = "帖子附图 ${idx + 1}",
-                            contentScale = ContentScale.Fit,
-                            loading = {
-                                ShimmerBox(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .height(210.dp),
-                                    shape = RoundedCornerShape(12.dp)
-                                )
-                            },
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .heightIn(min = 100.dp, max = 440.dp)
-                                .clip(RoundedCornerShape(12.dp))
-                                .background(c.surfaceAlt)
-                                .clickable { onImageClick(post.images, idx) }
-                        )
-                    }
-                }
-            }
-
-            // Resource Link Vault
-            if (post.resourceLinks.isNotEmpty()) {
-                Spacer(modifier = Modifier.height(14.dp))
-                ResourceVaultSection(
-                    links = post.resourceLinks,
-                    onCopy = { label, text ->
-                        copyToClipboard(ctx, text)
-                        Toast.makeText(ctx, "已复制 $label", Toast.LENGTH_SHORT).show()
-                    },
-                    onOpen = onResourceOpenClick
-                )
-            }
-
-            // Paywall / Purchase Card
-            if (post.hasPayWall) {
-                Spacer(modifier = Modifier.height(14.dp))
-                Surface(
-                    color = c.surfaceAlt,
-                    shape = RoundedCornerShape(10.dp),
-                    border = BorderStroke(1.dp, c.border),
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Column(
-                        modifier = Modifier.padding(14.dp),
-                        verticalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            Icon(
-                                imageVector = Icons.Rounded.LockOpen,
-                                contentDescription = null,
-                                tint = c.accent,
-                                modifier = Modifier.size(18.dp)
-                            )
+                // Inline Image Gallery Strip
+                if (post.images.isNotEmpty()) {
+                    Spacer(modifier = Modifier.height(12.dp))
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        if (post.images.size > 1) {
                             Text(
-                                text = if (post.isFreePurchase) {
-                                    "隐藏资源 · 0 国库券"
-                                } else if (post.payHint.isNotEmpty()) {
-                                    "隐藏资源 · 售价 ${post.payHint}"
-                                } else {
-                                    "购买后可查看资源链接"
-                                },
-                                color = c.textPrimary,
-                                style = MaterialTheme.typography.titleSmall
+                                text = "附图 ${post.images.size} 张 · 点按查看大图",
+                                color = c.textMuted,
+                                style = MaterialTheme.typography.bodySmall
                             )
                         }
-                        Button(
-                            onClick = { onBuyClick(post) },
-                            enabled = !isPurchasing,
-                            colors = ButtonDefaults.buttonColors(
-                                containerColor = c.action,
-                                contentColor = MaterialTheme.colorScheme.onPrimary
-                            ),
-                            shape = RoundedCornerShape(10.dp),
-                            modifier = Modifier.fillMaxWidth()
+                        post.images.take(16).forEachIndexed { idx, imgUrl ->
+                            SubcomposeAsyncImage(
+                                model = imgUrl,
+                                contentDescription = "帖子附图 ${idx + 1}",
+                                contentScale = ContentScale.Fit,
+                                loading = {
+                                    ShimmerBox(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .height(210.dp),
+                                        shape = RoundedCornerShape(12.dp)
+                                    )
+                                },
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .heightIn(min = 100.dp, max = 440.dp)
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .border(0.5.dp, c.border, RoundedCornerShape(12.dp))
+                                    .background(c.surfaceAlt)
+                                    .clickable { onImageClick(post.images, idx) }
+                            )
+                        }
+                    }
+                }
+
+                // Resource Link Vault
+                if (post.resourceLinks.isNotEmpty()) {
+                    Spacer(modifier = Modifier.height(14.dp))
+                    ResourceVaultSection(
+                        links = post.resourceLinks,
+                        onCopy = { label, text ->
+                            copyToClipboard(ctx, text)
+                            Toast.makeText(ctx, "已复制 $label", Toast.LENGTH_SHORT).show()
+                        },
+                        onOpen = onResourceOpenClick
+                    )
+                }
+
+                // Paywall / Purchase Card
+                if (post.hasPayWall) {
+                    Spacer(modifier = Modifier.height(14.dp))
+                    Surface(
+                        color = c.surfaceAlt,
+                        shape = RoundedCornerShape(10.dp),
+                        border = BorderStroke(1.dp, c.border),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(14.dp),
+                            verticalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
-                            if (isPurchasing) {
-                                CircularProgressIndicator(
-                                    color = c.action,
-                                    strokeWidth = 2.dp,
-                                    modifier = Modifier.size(16.dp)
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.LockOpen,
+                                    contentDescription = null,
+                                    tint = c.accent,
+                                    modifier = Modifier.size(18.dp)
                                 )
-                                Spacer(modifier = Modifier.width(8.dp))
-                                Text("正在解锁…")
-                            } else {
                                 Text(
-                                    text = if (post.isFreePurchase) "免费解锁" else "购买并解锁",
-                                    fontWeight = FontWeight.SemiBold
+                                    text = if (post.isFreePurchase) {
+                                        "隐藏资源 · 0 国库券"
+                                    } else if (post.payHint.isNotEmpty()) {
+                                        "隐藏资源 · 售价 ${post.payHint}"
+                                    } else {
+                                        "购买后可查看资源链接"
+                                    },
+                                    color = c.textPrimary,
+                                    style = MaterialTheme.typography.titleSmall
                                 )
+                            }
+                            val buyInteraction = remember { MutableInteractionSource() }
+                            Button(
+                                onClick = { onBuyClick(post) },
+                                enabled = !isPurchasing,
+                                interactionSource = buyInteraction,
+                                colors = ButtonDefaults.buttonColors(
+                                    containerColor = c.action,
+                                    contentColor = MaterialTheme.colorScheme.onPrimary
+                                ),
+                                shape = RoundedCornerShape(10.dp),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .pressScale(buyInteraction, 0.975f)
+                            ) {
+                                if (isPurchasing) {
+                                    CircularProgressIndicator(
+                                        color = c.action,
+                                        strokeWidth = 2.dp,
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                    Spacer(modifier = Modifier.width(8.dp))
+                                    Text("正在解锁…")
+                                } else {
+                                    Text(
+                                        text = if (post.isFreePurchase) "免费解锁" else "购买并解锁",
+                                        fontWeight = FontWeight.SemiBold
+                                    )
+                                }
                             }
                         }
                     }
@@ -458,11 +475,14 @@ private fun ResourceVaultSection(
                             )
                         }
                     }
+                    val openInteraction = remember { MutableInteractionSource() }
                     Surface(
                         onClick = { onOpen(res) },
+                        interactionSource = openInteraction,
                         color = c.actionSoft,
                         contentColor = c.action,
-                        shape = RoundedCornerShape(8.dp)
+                        shape = RoundedCornerShape(8.dp),
+                        modifier = Modifier.pressScale(openInteraction, 0.94f)
                     ) {
                         Row(
                             modifier = Modifier.padding(horizontal = 10.dp, vertical = 9.dp),
@@ -490,11 +510,15 @@ private fun ResourceLink.copyText() = buildString {
 @Composable
 private fun ResourceCodeRow(label: String, value: String, onCopy: (String, String) -> Unit) {
     val c = MoeTheme.colors
+    val interaction = remember { MutableInteractionSource() }
     Surface(
         onClick = { onCopy(label, value) },
+        interactionSource = interaction,
         color = c.surface,
         shape = RoundedCornerShape(8.dp),
-        modifier = Modifier.fillMaxWidth()
+        modifier = Modifier
+            .fillMaxWidth()
+            .pressScale(interaction, 0.985f)
     ) {
         Row(
             modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),

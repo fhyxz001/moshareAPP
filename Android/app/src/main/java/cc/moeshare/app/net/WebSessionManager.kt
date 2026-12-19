@@ -37,7 +37,8 @@ data class SessionState(
 
 class WebSessionManager(
     private val appContext: Context,
-    private val prefs: AppPreferences
+    private val prefs: AppPreferences,
+    private val baseOkHttpClient: OkHttpClient? = null
 ) : NetworkClient {
 
     companion object {
@@ -55,7 +56,7 @@ class WebSessionManager(
     val sessionState: StateFlow<SessionState> = _sessionState.asStateFlow()
 
     private val fallbackOkHttp: OkHttpClient by lazy {
-        OkHttpClient.Builder()
+        (baseOkHttpClient?.newBuilder() ?: OkHttpClient.Builder())
             .connectTimeout(15, TimeUnit.SECONDS)
             .readTimeout(20, TimeUnit.SECONDS)
             .followRedirects(true)

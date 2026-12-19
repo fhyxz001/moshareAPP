@@ -3,10 +3,17 @@ package cc.moeshare.app.ui.components
 import android.annotation.SuppressLint
 import android.graphics.Bitmap
 import android.net.Uri
+import android.webkit.CookieManager
 import android.webkit.WebResourceError
 import android.webkit.WebResourceRequest
 import android.webkit.WebView
 import android.webkit.WebViewClient
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -16,6 +23,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.ui.window.Dialog
@@ -23,6 +31,7 @@ import androidx.compose.ui.window.DialogProperties
 import cc.moeshare.app.AppContainer
 import cc.moeshare.app.data.RepoResult
 import cc.moeshare.app.ui.theme.MoeTheme
+import cc.moeshare.app.ui.theme.pressScale
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withTimeoutOrNull
 
@@ -89,14 +98,29 @@ fun LoginSheet(container: AppContainer, onDismiss: () -> Unit) {
     var checking by remember { mutableStateOf(false) }
     var failure by remember { mutableStateOf<String?>(null) }
     var page by remember { mutableIntStateOf(0) }
+    var lastLoadedPath by remember { mutableStateOf("") }
+    val initialCookie = remember { container.session.getCurrentCookies() }
     val existingSession = remember { container.session.hasLoginCookie() }
 
     // A completed navigation alone is not proof of sign-in (e.g. a challenge or rejected form).
+    // Only auto-dismiss on newly acquired login or freshly updated cookies/challenge clearance.
     LaunchedEffect(page, loading, failure) {
         if (loading || failure != null || page == 0) return@LaunchedEffect
-        while (!container.session.hasLoginCookie()) delay(1200)
+        while (true) {
+            val currentCookie = container.session.getCurrentCookies()
+            val hasLogin = currentCookie.contains("8017a_winduser=")
+            val sessionChanged = currentCookie != initialCookie
+            val movedPastLogin = lastLoadedPath.isNotEmpty() && lastLoadedPath != "/login.php"
+            if ((!existingSession && hasLogin) || (existingSession && sessionChanged && movedPastLogin)) {
+                break
+            }
+            if (existingSession && sessionChanged && hasLogin) {
+                break
+            }
+            delay(1000)
+        }
         repeat(2) { attempt ->
-            if (attempt > 0) delay(3500)
+            if (attempt > 0) delay(3000)
             if (container.session.hasLoginCookie()) {
                 checking = true
                 val result = try {
@@ -118,108 +142,159 @@ fun LoginSheet(container: AppContainer, onDismiss: () -> Unit) {
         onDismissRequest = onDismiss,
         properties = DialogProperties(usePlatformDefaultWidth = false)
     ) {
-        Surface(
-            modifier = Modifier.padding(horizontal = 12.dp).widthIn(max = 540.dp).fillMaxWidth().fillMaxHeight(0.92f),
-            color = c.header,
-            shape = RoundedCornerShape(18.dp)
+        BoxWithConstraints(
+            modifier = Modifier.fillMaxSize(),
+            contentAlignment = Alignment.Center
         ) {
-        Column(Modifier.fillMaxSize().imePadding()) {
-            Row(
-                Modifier.fillMaxWidth().padding(start = 20.dp, end = 6.dp, top = 14.dp, bottom = 14.dp),
-                verticalAlignment = Alignment.CenterVertically
+            val isCompact = maxWidth < 360.dp
+            val isShortHeight = maxHeight < 520.dp
+            Surface(
+                modifier = Modifier
+                    .padding(horizontal = if (isCompact || isShortHeight) 6.dp else 12.dp)
+                    .widthIn(max = 560.dp)
+                    .fillMaxWidth()
+                    .fillMaxHeight(if (isShortHeight) 0.96f else 0.92f),
+                color = c.header,
+                shape = RoundedCornerShape(if (isCompact) 14.dp else 18.dp)
             ) {
-                MoeBrandMark(size = 38.dp)
-                Spacer(Modifier.width(12.dp))
-                Column(Modifier.weight(1f)) {
-                    Text(if (existingSession) "登录与验证" else "登录萌享",
-                        style = MaterialTheme.typography.titleLarge, color = c.textPrimary)
-                    Text(if (checking) "正在确认登录状态…" else "moeshare.cc · 登录后自动返回",
-                        style = MaterialTheme.typography.bodySmall, color = c.textSecondary)
-                }
-                IconButton(onClick = { failure = null; loading = true; retry++ }) {
-                    Icon(Icons.Rounded.Refresh, "重新加载登录页", tint = c.textSecondary)
-                }
-                IconButton(onClick = onDismiss) {
-                    Icon(Icons.Rounded.Close, "关闭登录", tint = c.action)
-                }
-            }
-            if ((loading || checking) && failure == null) {
-                LinearProgressIndicator(Modifier.fillMaxWidth().height(2.dp), color = c.accent, trackColor = c.border)
-            } else HorizontalDivider(thickness = 2.dp, color = c.border)
-
-            key(retry) {
-                val error = failure
-                if (error != null) {
-                    Column(Modifier.fillMaxSize().padding(24.dp), verticalArrangement = Arrangement.Center,
-                        horizontalAlignment = Alignment.CenterHorizontally) {
-                        Text(error, color = c.textSecondary, style = MaterialTheme.typography.bodyMedium)
-                        Spacer(Modifier.height(16.dp))
-                        Button(onClick = { failure = null; loading = true }) { Text("重新加载") }
-                    }
-                } else {
-                    AndroidView(
-                        modifier = Modifier.fillMaxSize().padding(horizontal = 18.dp),
-                        factory = { context ->
-                            WebView(context).apply {
-                                settings.apply {
-                                    useWideViewPort = true
-                                    loadWithOverviewMode = true
-                                    javaScriptEnabled = true
-                                    domStorageEnabled = true
-                                    allowFileAccess = false
-                                    allowContentAccess = false
-                                    builtInZoomControls = true
-                                    displayZoomControls = false
-                                    userAgentString = container.session.getEffectiveUserAgent()
-                                }
-                                webViewClient = object : WebViewClient() {
-                                    private var redirected = false
-                                    override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean =
-                                        request.isForMainFrame && !request.url.isForumPage()
-
-                                    override fun onPageStarted(view: WebView, url: String, favicon: Bitmap?) {
-                                        if (!Uri.parse(url).isForumPage()) {
-                                            view.stopLoading()
-                                            failure = "请在萌享官方站点完成登录"
-                                        }
-                                        loading = true
-                                    }
-
-                                    override fun onPageFinished(view: WebView, url: String) {
-                                        if (view.url == url && Uri.parse(url).isForumPage()) {
-                                            val path = Uri.parse(url).path.orEmpty()
-                                            if (path.startsWith("/simple") && !container.session.hasLoginCookie()) {
-                                                if (!redirected) {
-                                                    redirected = true
-                                                    view.loadUrl(LOGIN_URL, mapOf("Referer" to "https://moeshare.cc/simple/"))
-                                                } else {
-                                                    failure = "站点返回了简版目录，暂时无法显示登录表单。"
-                                                }
-                                                return
-                                            }
-                                            if (path == "/login.php") view.evaluateJavascript(mobileLayout, null)
-                                            loading = false
-                                            page++
-                                        }
-                                    }
-
-                                    override fun onReceivedError(view: WebView, request: WebResourceRequest, error: WebResourceError) {
-                                        if (request.isForMainFrame) failure = "登录页加载失败，请检查网络连接"
-                                    }
-                                }
-                                loadUrl(LOGIN_URL)
+                Column(Modifier.fillMaxSize().imePadding()) {
+                    Row(
+                        Modifier
+                            .fillMaxWidth()
+                            .padding(
+                                start = if (isCompact) 12.dp else 18.dp,
+                                end = 6.dp,
+                                top = if (isShortHeight) 8.dp else 12.dp,
+                                bottom = if (isShortHeight) 8.dp else 12.dp
+                            ),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        MoeBrandMark(size = if (isCompact || isShortHeight) 32.dp else 38.dp)
+                        Spacer(Modifier.width(if (isCompact) 8.dp else 12.dp))
+                        Column(Modifier.weight(1f)) {
+                            Text(
+                                text = if (existingSession) "登录与验证" else "登录萌享",
+                                style = if (isCompact) MaterialTheme.typography.titleMedium else MaterialTheme.typography.titleLarge,
+                                color = c.textPrimary,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            AnimatedContent(
+                                targetState = checking,
+                                transitionSpec = { fadeIn(tween(150)) togetherWith fadeOut(tween(120)) },
+                                label = "login_subtitle"
+                            ) { isChecking ->
+                                Text(
+                                    text = if (isChecking) "正在确认登录状态…" else "moeshare.cc · 登录后自动返回",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = c.textSecondary,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
                             }
-                        },
-                        onRelease = {
-                            it.webViewClient = WebViewClient()
-                            it.stopLoading()
-                            it.destroy()
-                        },
-                        update = {}
-                    )
+                        }
+                        val refreshInteraction = remember { MutableInteractionSource() }
+                        IconButton(
+                            onClick = { failure = null; loading = true; retry++ },
+                            interactionSource = refreshInteraction,
+                            modifier = Modifier.pressScale(refreshInteraction, 0.9f)
+                        ) {
+                            Icon(Icons.Rounded.Refresh, "重新加载登录页", tint = c.textSecondary)
+                        }
+                        val closeInteraction = remember { MutableInteractionSource() }
+                        IconButton(
+                            onClick = onDismiss,
+                            interactionSource = closeInteraction,
+                            modifier = Modifier.pressScale(closeInteraction, 0.9f)
+                        ) {
+                            Icon(Icons.Rounded.Close, "关闭登录", tint = c.action)
+                        }
+                    }
+                    if ((loading || checking) && failure == null) {
+                        LinearProgressIndicator(Modifier.fillMaxWidth().height(2.dp), color = c.accent, trackColor = c.border)
+                    } else HorizontalDivider(thickness = 2.dp, color = c.border)
+
+                    key(retry) {
+                        val error = failure
+                        if (error != null) {
+                            Column(
+                                Modifier.fillMaxSize().padding(24.dp),
+                                verticalArrangement = Arrangement.Center,
+                                horizontalAlignment = Alignment.CenterHorizontally
+                            ) {
+                                Text(error, color = c.textSecondary, style = MaterialTheme.typography.bodyMedium)
+                                Spacer(Modifier.height(16.dp))
+                                Button(onClick = { failure = null; loading = true; retry++ }) { Text("重新加载") }
+                            }
+                        } else {
+                            AndroidView(
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .padding(horizontal = if (isCompact) 6.dp else 14.dp),
+                                factory = { context ->
+                                    WebView(context).apply {
+                                        settings.apply {
+                                            useWideViewPort = true
+                                            loadWithOverviewMode = true
+                                            javaScriptEnabled = true
+                                            domStorageEnabled = true
+                                            allowFileAccess = false
+                                            allowContentAccess = false
+                                            builtInZoomControls = true
+                                            displayZoomControls = false
+                                            userAgentString = container.session.getEffectiveUserAgent()
+                                        }
+                                        webViewClient = object : WebViewClient() {
+                                            private var redirected = false
+                                            override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean =
+                                                request.isForMainFrame && !request.url.isForumPage()
+
+                                            override fun onPageStarted(view: WebView, url: String, favicon: Bitmap?) {
+                                                if (!Uri.parse(url).isForumPage()) {
+                                                    view.stopLoading()
+                                                    failure = "请在萌享官方站点完成登录"
+                                                }
+                                                loading = true
+                                            }
+
+                                            override fun onPageFinished(view: WebView, url: String) {
+                                                CookieManager.getInstance().flush()
+                                                if (view.url == url && Uri.parse(url).isForumPage()) {
+                                                    val path = Uri.parse(url).path.orEmpty()
+                                                    lastLoadedPath = path
+                                                    if (path.startsWith("/simple") && !container.session.hasLoginCookie()) {
+                                                        if (!redirected) {
+                                                            redirected = true
+                                                            view.loadUrl(LOGIN_URL, mapOf("Referer" to "https://moeshare.cc/simple/"))
+                                                        } else {
+                                                            failure = "站点返回了简版目录，暂时无法显示登录表单。"
+                                                        }
+                                                        return
+                                                    }
+                                                    if (path == "/login.php") view.evaluateJavascript(mobileLayout, null)
+                                                    loading = false
+                                                    page++
+                                                }
+                                            }
+
+                                            override fun onReceivedError(view: WebView, request: WebResourceRequest, error: WebResourceError) {
+                                                if (request.isForMainFrame) failure = "登录页加载失败，请检查网络连接"
+                                            }
+                                        }
+                                        loadUrl(LOGIN_URL)
+                                    }
+                                },
+                                onRelease = {
+                                    it.webViewClient = WebViewClient()
+                                    it.stopLoading()
+                                    it.destroy()
+                                },
+                                update = {}
+                            )
+                        }
+                    }
                 }
             }
-        }
         }
     }
 }

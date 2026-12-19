@@ -161,7 +161,19 @@ class ProfileViewModel(
 
     fun setDohEnabled(enabled: Boolean) = prefs.setDohEnabled(enabled)
 
-    fun setProxyAddress(address: String) = prefs.setProxyAddress(address)
+    fun setProxyAddress(address: String) {
+        val clean = address.trim()
+        if (clean.isNotEmpty() && cc.moeshare.app.MoeApp.parseHttpProxy(clean) == null) {
+            _uiState.value = _uiState.value.copy(
+                toastMessage = "代理格式无效，请使用 IP:端口（如 127.0.0.1:7890）"
+            )
+            return
+        }
+        prefs.setProxyAddress(clean)
+        _uiState.value = _uiState.value.copy(
+            toastMessage = if (clean.isEmpty()) "已切换为直连模式" else "已保存 HTTP 代理: $clean"
+        )
+    }
 
     fun clearAllCache() {
         repository.clearAllCache()

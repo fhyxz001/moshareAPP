@@ -59,10 +59,24 @@ enum class ScreenWidthClass {
 
     val boardColumns: Int
         get() = when (this) {
-            COMPACT, STANDARD -> 1
-            PHABLET, MEDIUM -> 2
-            EXPANDED -> 3
+            COMPACT -> 2
+            STANDARD, PHABLET -> 3
+            MEDIUM -> 4
+            EXPANDED -> 5
         }
+
+    fun boardGridColumns(widthDp: Dp): Int = when {
+        widthDp >= 900.dp -> 5
+        widthDp >= 600.dp -> 4
+        widthDp >= 360.dp -> 3
+        else -> 2
+    }
+
+    fun boardIconSize(columns: Int, availableWidth: Dp): Dp = when {
+        availableWidth < 360.dp -> 48.dp
+        columns >= 3 && availableWidth < 410.dp -> 52.dp
+        else -> 60.dp
+    }
 
     fun threadListColumns(widthDp: Dp): Int = when {
         widthDp >= 960.dp -> 3
@@ -82,14 +96,14 @@ enum class ScreenWidthClass {
  */
 fun Modifier.pressScale(
     interactionSource: MutableInteractionSource,
-    targetScale: Float = 0.987f
+    targetScale: Float = 0.972f
 ): Modifier = composed {
     val pressed by interactionSource.collectIsPressedAsState()
     val scale by animateFloatAsState(
         targetValue = if (pressed) targetScale else 1f,
         animationSpec = spring(
-            dampingRatio = Spring.DampingRatioNoBouncy,
-            stiffness = Spring.StiffnessMedium
+            dampingRatio = Spring.DampingRatioMediumBouncy,
+            stiffness = Spring.StiffnessMediumLow
         ),
         label = "press_scale"
     )
@@ -105,16 +119,16 @@ fun Modifier.pressScale(
 fun Modifier.staggeredEntrance(
     key: Any,
     index: Int,
-    slideOffsetPx: Float = 10f
+    slideOffsetPx: Float = 18f
 ): Modifier = composed {
     val progress = remember(key) { Animatable(0f) }
     LaunchedEffect(key) {
         if (progress.value < 1f) {
-            val delayMs = if (index in 0..5) index * 16L else 0L
+            val delayMs = if (index in 0..8) index * 20L else 0L
             if (delayMs > 0L) delay(delayMs)
             progress.animateTo(
                 targetValue = 1f,
-                animationSpec = tween(durationMillis = 180, easing = FastOutSlowInEasing)
+                animationSpec = tween(durationMillis = 220, easing = FastOutSlowInEasing)
             )
         }
     }

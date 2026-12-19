@@ -43,7 +43,7 @@ class AppContainer(application: Application) {
         .readTimeout(15, TimeUnit.SECONDS)
         .build()
     val cache: MoeCache = MoeCache()
-    val session: WebSessionManager = WebSessionManager(application, prefs).apply {
+    val session: WebSessionManager = WebSessionManager(application, prefs, sharedHttpClient).apply {
         restoreSavedCookiesIfAny()
     }
     val repository: MoeRepository = MoeRepository(

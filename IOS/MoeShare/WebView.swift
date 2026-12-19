@@ -60,7 +60,9 @@ final class Browser: NSObject, ObservableObject, WKNavigationDelegate, WKUIDeleg
         webView.evaluateJavaScript("reader.count()", in: nil, in: .defaultClient) { [weak self, weak webView] result in
             guard let self, let webView, webView.url == url,
                   case .success(let count) = result, (count as? Int ?? 0) > 0 else { return }
-            let current = Topic(id: page.tid, title: webView.title ?? "帖子 #\(page.tid)")
+            let rawTitle = webView.title?.trimmingCharacters(in: .whitespacesAndNewlines)
+            let resolvedTitle = (rawTitle?.isEmpty == false ? rawTitle! : "帖子 #\(page.tid)")
+            let current = Topic(id: page.tid, title: resolvedTitle)
             self.active = page
             self.topic = current
             let old = self.library.visit(current)

@@ -1,9 +1,18 @@
 package cc.moeshare.app.ui.screens
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -19,6 +28,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
@@ -78,6 +88,7 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import cc.moeshare.app.data.ForumBoard
 import cc.moeshare.app.data.ThreadItem
@@ -118,173 +129,192 @@ fun BoardsScreen(
         if (isEditing) orderedBoards else orderedBoards.filterNot { it.fid in settings.hiddenBoardIds }
     }
 
-    Column(
+    BoxWithConstraints(
         modifier = Modifier
             .fillMaxSize()
             .background(c.bg)
     ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .background(c.header)
-                .statusBarsPadding()
-                .padding(start = 18.dp, end = 8.dp, top = 8.dp, bottom = 8.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Text(
-                text = "MoeShare",
-                color = c.action,
-                style = MaterialTheme.typography.headlineSmall.copy(fontFamily = FontFamily.Serif)
-            )
-            Box(Modifier.padding(start = 3.dp, top = 13.dp).size(5.dp).background(c.accent, RoundedCornerShape(1.dp)))
-            Spacer(Modifier.weight(1f))
-            TextButton(onClick = { isEditing = !isEditing }) {
-                if (!isEditing) {
-                    Icon(Icons.Rounded.Edit, null, Modifier.size(16.dp), tint = c.action)
-                    Spacer(modifier = Modifier.width(6.dp))
-                }
+        val widthClass = ScreenWidthClass.fromWidth(maxWidth)
+        val columns = widthClass.boardGridColumns(maxWidth)
+        val iconSize = widthClass.boardIconSize(columns, maxWidth)
+        val isDenseCard = widthClass.isCompact || (columns >= 3 && maxWidth < 410.dp)
+
+        Column(modifier = Modifier.fillMaxSize()) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(c.header)
+                    .statusBarsPadding()
+                    .padding(start = widthClass.pagePadding, end = 8.dp, top = 8.dp, bottom = 8.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
                 Text(
-                    text = if (isEditing) "完成" else "编辑",
+                    text = "MoeShare",
                     color = c.action,
-                    style = MaterialTheme.typography.labelLarge
+                    style = MaterialTheme.typography.headlineSmall.copy(fontFamily = FontFamily.Serif)
                 )
-            }
-        }
-        HorizontalDivider(color = c.border)
-        PullToRefreshBox(
-            isRefreshing = state.isRefreshing,
-            onRefresh = { viewModel.refresh() },
-            modifier = Modifier.weight(1f)
-        ) {
-            BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
-                val columns = when {
-                    maxWidth >= 900.dp -> 5
-                    maxWidth >= 600.dp -> 4
-                    maxWidth >= 360.dp -> 3
-                    else -> 2
-                }
-
-                val gridState = rememberLazyGridState()
-                val widthClass = ScreenWidthClass.fromWidth(maxWidth)
-
-                LazyVerticalGrid(
-                    state = gridState,
-                    columns = GridCells.Fixed(columns),
-                    modifier = Modifier.fillMaxSize(),
-                    contentPadding = PaddingValues(widthClass.pagePadding),
-                    horizontalArrangement = Arrangement.spacedBy(widthClass.itemSpacing),
-                    verticalArrangement = Arrangement.spacedBy(widthClass.itemSpacing)
+                Box(Modifier.padding(start = 3.dp, top = 13.dp).size(5.dp).background(c.accent, RoundedCornerShape(1.dp)))
+                Spacer(Modifier.weight(1f))
+                val editInteraction = remember { MutableInteractionSource() }
+                TextButton(
+                    onClick = { isEditing = !isEditing },
+                    interactionSource = editInteraction,
+                    modifier = Modifier.pressScale(editInteraction, 0.94f)
                 ) {
-                    // Challenge / Error Banner if triggered
-                    if (state.challengeUrl != null || state.errorMessage != null) {
-                        item(key = "notice", span = { GridItemSpan(maxLineSpan) }) {
-                            NoticeCard(
-                                message = if (state.challengeUrl != null) "请完成安全验证以继续浏览" else state.errorMessage.orEmpty(),
-                                primaryButtonLabel = if (state.challengeUrl != null) "安全验证" else "原网页查看",
-                                onPrimaryClick = {
-                                    if (state.challengeUrl != null) onSessionPillClick()
-                                    else onOpenWebClick("https://moeshare.cc/", "萌享")
-                                },
-                                onRetryClick = { viewModel.refresh() }
-                            )
-                        }
+                    if (!isEditing) {
+                        Icon(Icons.Rounded.Edit, null, Modifier.size(16.dp), tint = c.action)
+                        Spacer(modifier = Modifier.width(6.dp))
                     }
+                    AnimatedContent(
+                        targetState = isEditing,
+                        transitionSpec = { fadeIn(tween(150)) togetherWith fadeOut(tween(120)) },
+                        label = "edit_mode_label"
+                    ) { editing ->
+                        Text(
+                            text = if (editing) "完成" else "编辑",
+                            color = c.action,
+                            style = MaterialTheme.typography.labelLarge
+                        )
+                    }
+                }
+            }
+            HorizontalDivider(color = c.border)
+            PullToRefreshBox(
+                isRefreshing = state.isRefreshing,
+                onRefresh = { viewModel.refresh() },
+                modifier = Modifier.weight(1f)
+            ) {
+                val gridState = rememberLazyGridState()
+                Box(
+                    modifier = Modifier.fillMaxSize(),
+                    contentAlignment = Alignment.TopCenter
+                ) {
+                    LazyVerticalGrid(
+                        state = gridState,
+                        columns = GridCells.Fixed(columns),
+                        modifier = Modifier
+                            .widthIn(max = 1200.dp)
+                            .fillMaxSize(),
+                        contentPadding = PaddingValues(widthClass.pagePadding),
+                        horizontalArrangement = Arrangement.spacedBy(widthClass.itemSpacing),
+                        verticalArrangement = Arrangement.spacedBy(widthClass.itemSpacing)
+                    ) {
+                        // Challenge / Error Banner if triggered
+                        if (state.challengeUrl != null || state.errorMessage != null) {
+                            item(key = "notice", span = { GridItemSpan(maxLineSpan) }) {
+                                NoticeCard(
+                                    message = if (state.challengeUrl != null) "请完成安全验证以继续浏览" else state.errorMessage.orEmpty(),
+                                    primaryButtonLabel = if (state.challengeUrl != null) "安全验证" else "原网页查看",
+                                    onPrimaryClick = {
+                                        if (state.challengeUrl != null) onSessionPillClick()
+                                        else onOpenWebClick("https://moeshare.cc/", "萌享")
+                                    },
+                                    onRetryClick = { viewModel.refresh() }
+                                )
+                            }
+                        }
 
-                    // Guest Welcome CTA Banner
-                    if (!state.isLoggedIn && state.challengeUrl == null) {
-                        item(key = "guest_cta", span = { GridItemSpan(maxLineSpan) }) {
-                            Surface(
-                                color = c.surface,
-                                shape = RoundedCornerShape(12.dp),
-                                border = BorderStroke(1.dp, c.border),
-                                modifier = Modifier.fillMaxWidth()
-                            ) {
-                                Row(
-                                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 11.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        // Guest Welcome CTA Banner
+                        if (!state.isLoggedIn && state.challengeUrl == null) {
+                            item(key = "guest_cta", span = { GridItemSpan(maxLineSpan) }) {
+                                Surface(
+                                    color = c.surface,
+                                    shape = RoundedCornerShape(12.dp),
+                                    border = BorderStroke(1.dp, c.border),
+                                    modifier = Modifier.fillMaxWidth()
                                 ) {
-                                    Icon(
-                                        imageVector = Icons.Rounded.LockOpen,
-                                        contentDescription = null,
-                                        tint = c.action,
-                                        modifier = Modifier.size(19.dp)
-                                    )
-                                    Column(modifier = Modifier.weight(1f)) {
-                                        Text(
-                                            text = "访客模式",
-                                            color = c.textPrimary,
-                                            style = MaterialTheme.typography.titleSmall
-                                        )
-                                        Text(
-                                            text = "登录或完成安全验证后可浏览全部漫画版块",
-                                            color = c.textSecondary,
-                                            style = MaterialTheme.typography.bodySmall
-                                        )
-                                    }
-                                    Button(
-                                        onClick = onSessionPillClick,
-                                        colors = ButtonDefaults.buttonColors(
-                                            containerColor = c.action,
-                                            contentColor = MaterialTheme.colorScheme.onPrimary
-                                        ),
-                                        shape = RoundedCornerShape(10.dp),
-                                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
+                                    Row(
+                                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 11.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(10.dp)
                                     ) {
-                                        Text("登录", style = MaterialTheme.typography.labelMedium)
+                                        Icon(
+                                            imageVector = Icons.Rounded.LockOpen,
+                                            contentDescription = null,
+                                            tint = c.action,
+                                            modifier = Modifier.size(19.dp)
+                                        )
+                                        Column(modifier = Modifier.weight(1f)) {
+                                            Text(
+                                                text = "访客模式",
+                                                color = c.textPrimary,
+                                                style = MaterialTheme.typography.titleSmall
+                                            )
+                                            Text(
+                                                text = "登录或完成安全验证后可浏览全部漫画版块",
+                                                color = c.textSecondary,
+                                                style = MaterialTheme.typography.bodySmall
+                                            )
+                                        }
+                                        val loginInteraction = remember { MutableInteractionSource() }
+                                        Button(
+                                            onClick = onSessionPillClick,
+                                            interactionSource = loginInteraction,
+                                            colors = ButtonDefaults.buttonColors(
+                                                containerColor = c.action,
+                                                contentColor = MaterialTheme.colorScheme.onPrimary
+                                            ),
+                                            shape = RoundedCornerShape(10.dp),
+                                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                                            modifier = Modifier.pressScale(loginInteraction, 0.94f)
+                                        ) {
+                                            Text("登录", style = MaterialTheme.typography.labelMedium)
+                                        }
                                     }
                                 }
                             }
                         }
-                    }
 
-                    if (!isEditing && state.announcements.isNotEmpty()) {
-                        item(key = "announcements", span = { GridItemSpan(maxLineSpan) }) {
-                            AnnouncementBanner(state.announcements, onAnnouncementClick)
-                        }
-                    }
-                    item(key = "directory", span = { GridItemSpan(maxLineSpan) }) {
-                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                            Text(
-                                if (isEditing) "管理版块" else "版块目录",
-                                color = c.textPrimary,
-                                style = MaterialTheme.typography.titleLarge,
-                                modifier = Modifier.weight(1f)
-                            )
-                            if (orderedBoards.isNotEmpty()) {
-                                Text("${visibleBoards.size} 个版块", color = c.textMuted, style = MaterialTheme.typography.bodySmall)
+                        if (!isEditing && state.announcements.isNotEmpty()) {
+                            item(key = "announcements", span = { GridItemSpan(maxLineSpan) }) {
+                                AnnouncementBanner(state.announcements, onAnnouncementClick)
                             }
                         }
-                    }
-                    if (isEditing || (orderedBoards.isNotEmpty() && visibleBoards.isEmpty())) {
-                        item(key = "visibility_hint", span = { GridItemSpan(maxLineSpan) }) {
-                            Text(
-                                text = if (isEditing) "点击版块可隐藏或重新显示" else "所有版块均已隐藏，点击「编辑」可重新显示。",
-                                color = c.textSecondary,
-                                style = MaterialTheme.typography.bodyMedium,
-                                modifier = Modifier.padding(vertical = 4.dp)
+                        item(key = "directory", span = { GridItemSpan(maxLineSpan) }) {
+                            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                                Text(
+                                    if (isEditing) "管理版块" else "版块目录",
+                                    color = c.textPrimary,
+                                    style = MaterialTheme.typography.titleLarge,
+                                    modifier = Modifier.weight(1f)
+                                )
+                                if (orderedBoards.isNotEmpty()) {
+                                    Text("${visibleBoards.size} 个版块", color = c.textMuted, style = MaterialTheme.typography.bodySmall)
+                                }
+                            }
+                        }
+                        if (isEditing || (orderedBoards.isNotEmpty() && visibleBoards.isEmpty())) {
+                            item(key = "visibility_hint", span = { GridItemSpan(maxLineSpan) }) {
+                                Text(
+                                    text = if (isEditing) "点击版块可隐藏或重新显示" else "所有版块均已隐藏，点击「编辑」可重新显示。",
+                                    color = c.textSecondary,
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    modifier = Modifier.padding(vertical = 4.dp)
+                                )
+                            }
+                        }
+
+                        itemsIndexed(
+                            items = visibleBoards,
+                            key = { _, board -> board.fid }
+                        ) { index, board ->
+                            BoardCard(
+                                board = board,
+                                isGeneralCategory = board.fid in setOf("7", "9", "16"),
+                                onClick = {
+                                    if (isEditing) prefs.toggleBoardHidden(board.fid) else onBoardClick(board)
+                                },
+                                modifier = Modifier.staggeredEntrance(board.fid, index, slideOffsetPx = 22f),
+                                isEditing = isEditing,
+                                isHidden = board.fid in settings.hiddenBoardIds,
+                                iconSize = iconSize,
+                                compact = isDenseCard
                             )
                         }
-                    }
 
-                    itemsIndexed(
-                        items = visibleBoards,
-                        key = { _, board -> board.fid }
-                    ) { index, board ->
-                        BoardCard(
-                            board = board,
-                            isGeneralCategory = board.fid in setOf("7", "9", "16"),
-                            onClick = {
-                                if (isEditing) prefs.toggleBoardHidden(board.fid) else onBoardClick(board)
-                            },
-                            modifier = Modifier.staggeredEntrance(board.fid, index, slideOffsetPx = 22f),
-                            isEditing = isEditing,
-                            isHidden = board.fid in settings.hiddenBoardIds
-                        )
-                    }
-
-                    item(key = "bottom_pad", span = { GridItemSpan(maxLineSpan) }) {
-                        Spacer(modifier = Modifier.height(6.dp))
+                        item(key = "bottom_pad", span = { GridItemSpan(maxLineSpan) }) {
+                            Spacer(modifier = Modifier.height(6.dp))
+                        }
                     }
                 }
             }
@@ -301,12 +331,14 @@ private fun AnnouncementBanner(
     var activeIndex by remember(announcements) { mutableIntStateOf(0) }
     val safeIndex = activeIndex.coerceIn(0, announcements.lastIndex)
     val active = announcements[safeIndex]
+    val bannerInteraction = remember { MutableInteractionSource() }
 
     Surface(
+        onClick = { onClick(active) },
+        interactionSource = bannerInteraction,
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(12.dp))
-            .clickable { onClick(active) },
+            .pressScale(bannerInteraction, 0.985f),
         color = c.surface,
         shape = RoundedCornerShape(12.dp),
         border = BorderStroke(1.dp, c.border)
@@ -322,21 +354,38 @@ private fun AnnouncementBanner(
                 tint = c.action,
                 modifier = Modifier.size(18.dp)
             )
-            Text(
-                text = active.title,
-                color = c.textPrimary,
-                style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Medium),
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
+            AnimatedContent(
+                targetState = active,
+                transitionSpec = {
+                    (fadeIn(tween(200)) + slideInVertically(tween(220, easing = FastOutSlowInEasing)) { it / 2 }) togetherWith
+                        (fadeOut(tween(150)) + slideOutVertically(tween(180)) { -it / 2 })
+                },
+                label = "announcement_slide",
                 modifier = Modifier.weight(1f)
-            )
+            ) { item ->
+                Text(
+                    text = item.title,
+                    color = c.textPrimary,
+                    style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Medium),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
             if (announcements.size > 1) {
-                TextButton(onClick = { activeIndex = (safeIndex + 1) % announcements.size }) {
+                val switchInteraction = remember { MutableInteractionSource() }
+                Surface(
+                    onClick = { activeIndex = (safeIndex + 1) % announcements.size },
+                    interactionSource = switchInteraction,
+                    color = c.actionSoft,
+                    shape = RoundedCornerShape(999.dp),
+                    modifier = Modifier.pressScale(switchInteraction, 0.93f)
+                ) {
                     Text(
-                        text = "${safeIndex + 1}/${announcements.size} 下一条",
+                        text = "${safeIndex + 1}/${announcements.size} 切换",
                         color = c.action,
                         style = MaterialTheme.typography.labelSmall,
-                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                        maxLines = 1,
+                        modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp)
                     )
                 }
             } else {
@@ -358,11 +407,28 @@ fun BoardCard(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     isEditing: Boolean = false,
-    isHidden: Boolean = false
+    isHidden: Boolean = false,
+    iconSize: Dp = 60.dp,
+    compact: Boolean = false
 ) {
     val c = MoeTheme.colors
     val iconRes = remember(board.name) { boardIconRes(board.name) }
     val interaction = remember { MutableInteractionSource() }
+    val cardBg by animateColorAsState(
+        targetValue = if (isHidden) c.surfaceAlt else c.surface,
+        animationSpec = tween(200),
+        label = "board_bg"
+    )
+    val borderColor by animateColorAsState(
+        targetValue = if (isEditing && !isHidden) c.action.copy(alpha = 0.45f) else c.border,
+        animationSpec = tween(200),
+        label = "board_border"
+    )
+    val iconAlpha by animateFloatAsState(
+        targetValue = if (isHidden) 0.42f else 1f,
+        animationSpec = tween(200),
+        label = "board_icon_alpha"
+    )
 
     Surface(
         onClick = onClick,
@@ -370,13 +436,13 @@ fun BoardCard(
         modifier = modifier
             .fillMaxWidth()
             .pressScale(interaction),
-        color = if (isHidden) c.surfaceAlt else c.surface,
+        color = cardBg,
         shape = RoundedCornerShape(12.dp),
-        shadowElevation = 1.dp,
-        border = BorderStroke(0.7.dp, c.border)
+        shadowElevation = if (isHidden) 0.dp else 1.dp,
+        border = BorderStroke(0.8.dp, borderColor)
     ) {
         Column(
-            modifier = Modifier.padding(horizontal = 6.dp, vertical = 8.dp),
+            modifier = Modifier.padding(horizontal = if (compact) 4.dp else 6.dp, vertical = 8.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
             Row(
@@ -411,7 +477,9 @@ fun BoardCard(
                 }
             }
             Box(
-                modifier = Modifier.size(60.dp).alpha(if (isHidden) 0.42f else 1f)
+                modifier = Modifier
+                    .size(iconSize)
+                    .alpha(iconAlpha)
                     .clip(RoundedCornerShape(10.dp))
                     .background(if (iconRes != null) Color.White else c.actionSoft),
                 contentAlignment = Alignment.Center
@@ -428,15 +496,15 @@ fun BoardCard(
                         imageVector = boardFallbackIcon(board.name, isGeneralCategory),
                         contentDescription = null,
                         tint = c.action,
-                        modifier = Modifier.size(28.dp)
+                        modifier = Modifier.size(if (compact) 24.dp else 28.dp)
                     )
                 }
             }
-            Spacer(modifier = Modifier.height(10.dp))
+            Spacer(modifier = Modifier.height(if (compact) 8.dp else 10.dp))
             Text(
                 text = board.name,
                 color = if (isHidden) c.textSecondary else c.textPrimary,
-                style = MaterialTheme.typography.labelLarge,
+                style = if (compact) MaterialTheme.typography.labelMedium else MaterialTheme.typography.labelLarge,
                 minLines = 2,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,

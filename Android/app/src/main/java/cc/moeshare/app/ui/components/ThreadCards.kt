@@ -1,10 +1,16 @@
 package cc.moeshare.app.ui.components
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -22,7 +28,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.ChatBubbleOutline
 import androidx.compose.material.icons.outlined.Visibility
-import androidx.compose.material.icons.rounded.ExpandLess
 import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material.icons.rounded.PushPin
 import androidx.compose.material3.HorizontalDivider
@@ -40,6 +45,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
@@ -72,7 +78,7 @@ fun ThreadListCard(
         shape = RoundedCornerShape(12.dp),
         border = BorderStroke(0.7.dp, c.border)
     ) {
-        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
+        Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             val section = listOf(item.boardName, item.categoryTag)
                 .filter { it.isNotBlank() }.distinct().joinToString("  /  ")
             if (section.isNotEmpty() || item.isAnnouncement || item.isSticky || item.isDigest || item.hasImage) {
@@ -132,9 +138,14 @@ fun ThreadWaterfallCard(
         label = "cover_ratio"
     )
     val coverAlpha by animateFloatAsState(
-        targetValue = if (imageLoaded) 1f else 0.75f,
-        animationSpec = tween(240),
+        targetValue = if (imageLoaded) 1f else 0.2f,
+        animationSpec = tween(240, easing = FastOutSlowInEasing),
         label = "cover_alpha"
+    )
+    val coverScale by animateFloatAsState(
+        targetValue = if (imageLoaded) 1f else 1.035f,
+        animationSpec = tween(260, easing = FastOutSlowInEasing),
+        label = "cover_scale"
     )
     LaunchedEffect(item.tid, coverChecked) {
         if (!item.isAnnouncement && !coverChecked) {
@@ -153,7 +164,11 @@ fun ThreadWaterfallCard(
         shape = RoundedCornerShape(12.dp),
         border = BorderStroke(0.7.dp, c.border)
     ) {
-        Column {
+        Column(
+            modifier = Modifier.animateContentSize(
+                animationSpec = spring(stiffness = Spring.StiffnessMediumLow)
+            )
+        ) {
             Box(modifier = Modifier.fillMaxWidth()) {
                 when {
                     coverImages.isNotEmpty() && !imageFailed -> {
@@ -186,6 +201,8 @@ fun ThreadWaterfallCard(
                                 .aspectRatio(animatedRatio)
                                 .graphicsLayer {
                                     alpha = coverAlpha
+                                    scaleX = coverScale
+                                    scaleY = coverScale
                                 }
                         )
                     }
@@ -337,6 +354,12 @@ fun PinnedThreadsBanner(
     if (pinnedItems.isEmpty()) return
     val c = MoeTheme.colors
     var expanded by rememberSaveable { mutableStateOf(false) }
+    val arrowRotation by animateFloatAsState(
+        targetValue = if (expanded) 180f else 0f,
+        animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
+        label = "pinned_arrow"
+    )
+    val headerInteraction = remember { MutableInteractionSource() }
 
     Surface(
         modifier = modifier.fillMaxWidth(),
@@ -345,41 +368,55 @@ fun PinnedThreadsBanner(
         border = BorderStroke(0.7.dp, c.border)
     ) {
         Column(modifier = Modifier.fillMaxWidth()) {
-            Row(
+            Surface(
+                onClick = { expanded = !expanded },
+                interactionSource = headerInteraction,
+                color = Color.Transparent,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clickable { expanded = !expanded }
-                    .padding(horizontal = 16.dp, vertical = 14.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    .pressScale(headerInteraction, 0.985f)
             ) {
-                Icon(
-                    imageVector = Icons.Rounded.PushPin,
-                    contentDescription = null,
-                    tint = c.accent,
-                    modifier = Modifier.size(16.dp)
-                )
-                Text(
-                    text = "公告与置顶 (${pinnedItems.size})",
-                    style = MaterialTheme.typography.labelLarge,
-                    color = c.textPrimary,
-                    fontWeight = FontWeight.SemiBold,
-                    modifier = Modifier.weight(1f)
-                )
-                Text(
-                    text = if (expanded) "收起" else "展开",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = c.textMuted
-                )
-                Icon(
-                    imageVector = if (expanded) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore,
-                    contentDescription = if (expanded) "收起" else "展开",
-                    tint = c.textMuted,
-                    modifier = Modifier.size(18.dp)
-                )
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 14.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.PushPin,
+                        contentDescription = null,
+                        tint = c.accent,
+                        modifier = Modifier.size(16.dp)
+                    )
+                    Text(
+                        text = "公告与置顶 (${pinnedItems.size})",
+                        style = MaterialTheme.typography.labelLarge,
+                        color = c.textPrimary,
+                        fontWeight = FontWeight.SemiBold,
+                        modifier = Modifier.weight(1f)
+                    )
+                    Text(
+                        text = if (expanded) "收起" else "展开",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = c.textMuted
+                    )
+                    Icon(
+                        imageVector = Icons.Rounded.ExpandMore,
+                        contentDescription = if (expanded) "收起" else "展开",
+                        tint = c.textMuted,
+                        modifier = Modifier
+                            .size(18.dp)
+                            .rotate(arrowRotation)
+                    )
+                }
             }
 
-            AnimatedVisibility(visible = expanded) {
+            AnimatedVisibility(
+                visible = expanded,
+                enter = expandVertically(spring(stiffness = Spring.StiffnessMediumLow)) + fadeIn(tween(200)),
+                exit = shrinkVertically(tween(180)) + fadeOut(tween(140))
+            ) {
                 Column(modifier = Modifier.fillMaxWidth()) {
                     pinnedItems.forEachIndexed { index, item ->
                         HorizontalDivider(color = c.border, thickness = 0.5.dp)

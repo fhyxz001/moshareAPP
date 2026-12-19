@@ -17,6 +17,8 @@ import androidx.activity.OnBackPressedCallback
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.background
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -43,6 +45,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -53,6 +56,8 @@ import androidx.compose.ui.viewinterop.AndroidView
 import cc.moeshare.app.MoeApp
 import cc.moeshare.app.ui.theme.MoeShareTheme
 import cc.moeshare.app.ui.theme.MoeTheme
+import cc.moeshare.app.ui.theme.ScreenWidthClass
+import cc.moeshare.app.ui.theme.pressScale
 
 class WebBrowserActivity : ComponentActivity() {
 
@@ -73,6 +78,7 @@ class WebBrowserActivity : ComponentActivity() {
     private var pageTitle by mutableStateOf("萌享网页")
     private var currentUrl by mutableStateOf("")
     private var loadProgress by mutableIntStateOf(0)
+    private var lastSyncedClearance by mutableStateOf("")
 
     @SuppressLint("SetJavaScriptEnabled")
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -107,68 +113,81 @@ class WebBrowserActivity : ComponentActivity() {
                         .navigationBarsPadding()
                 ) {
                     Surface(color = c.header) {
-                        Column {
-                            Row(
-                                modifier = Modifier
-                                    .statusBarsPadding()
-                                    .fillMaxWidth()
-                                    .padding(horizontal = 6.dp, vertical = 8.dp),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                IconButton(onClick = { syncAndFinish() }) {
-                                    Icon(
-                                        imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
-                                        contentDescription = "关闭",
-                                        tint = c.textPrimary
-                                    )
-                                }
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Text(
-                                        text = pageTitle,
-                                        color = c.textPrimary,
-                                        style = MaterialTheme.typography.titleSmall,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
-                                    if (currentUrl.isNotEmpty()) {
+                        BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+                            val isCompact = ScreenWidthClass.fromWidth(maxWidth).isCompact
+                            Column {
+                                Row(
+                                    modifier = Modifier
+                                        .statusBarsPadding()
+                                        .fillMaxWidth()
+                                        .padding(horizontal = if (isCompact) 2.dp else 6.dp, vertical = 8.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    IconButton(onClick = { syncAndFinish() }) {
+                                        Icon(
+                                            imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
+                                            contentDescription = "关闭",
+                                            tint = c.textPrimary
+                                        )
+                                    }
+                                    Column(modifier = Modifier.weight(1f)) {
                                         Text(
-                                            text = currentUrl,
-                                            color = c.textMuted,
-                                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Normal),
+                                            text = pageTitle,
+                                            color = c.textPrimary,
+                                            style = MaterialTheme.typography.titleSmall,
                                             maxLines = 1,
                                             overflow = TextOverflow.Ellipsis
                                         )
+                                        if (currentUrl.isNotEmpty()) {
+                                            Text(
+                                                text = currentUrl,
+                                                color = c.textMuted,
+                                                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Normal),
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                        }
+                                    }
+                                    Spacer(modifier = Modifier.width(if (isCompact) 4.dp else 8.dp))
+                                    val syncInteraction = remember { MutableInteractionSource() }
+                                    Button(
+                                        onClick = {
+                                            Toast.makeText(
+                                                this@WebBrowserActivity,
+                                                "已同步 Cookie 与会话状态",
+                                                Toast.LENGTH_SHORT
+                                            ).show()
+                                            syncAndFinish()
+                                        },
+                                        interactionSource = syncInteraction,
+                                        colors = ButtonDefaults.buttonColors(
+                                            containerColor = c.action,
+                                            contentColor = MaterialTheme.colorScheme.onPrimary
+                                        ),
+                                        shape = RoundedCornerShape(10.dp),
+                                        contentPadding = PaddingValues(
+                                            horizontal = if (isCompact) 10.dp else 12.dp,
+                                            vertical = 6.dp
+                                        ),
+                                        modifier = Modifier.pressScale(syncInteraction, 0.94f)
+                                    ) {
+                                        Text(
+                                            text = if (isCompact) "同步" else "完成并同步",
+                                            style = MaterialTheme.typography.labelMedium,
+                                            maxLines = 1
+                                        )
                                     }
                                 }
-                                Spacer(modifier = Modifier.width(8.dp))
-                                Button(
-                                    onClick = {
-                                        Toast.makeText(
-                                            this@WebBrowserActivity,
-                                            "已同步 Cookie 与会话状态",
-                                            Toast.LENGTH_SHORT
-                                        ).show()
-                                        syncAndFinish()
-                                    },
-                                    colors = ButtonDefaults.buttonColors(
-                                        containerColor = c.action,
-                                        contentColor = MaterialTheme.colorScheme.onPrimary
-                                    ),
-                                    shape = RoundedCornerShape(10.dp),
-                                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
-                                ) {
-                                    Text("完成并同步", style = MaterialTheme.typography.labelMedium)
+                                if (loadProgress in 1..99) {
+                                    LinearProgressIndicator(
+                                        progress = { loadProgress / 100f },
+                                        color = c.action,
+                                        trackColor = c.actionSoft,
+                                        modifier = Modifier.fillMaxWidth()
+                                    )
+                                } else {
+                                    HorizontalDivider(color = c.border)
                                 }
-                            }
-                            if (loadProgress in 1..99) {
-                                LinearProgressIndicator(
-                                    progress = { loadProgress / 100f },
-                                    color = c.action,
-                                    trackColor = c.actionSoft,
-                                    modifier = Modifier.fillMaxWidth()
-                                )
-                            } else {
-                                HorizontalDivider(color = c.border)
                             }
                         }
                     }
@@ -224,7 +243,13 @@ class WebBrowserActivity : ComponentActivity() {
                                         val ck = CookieManager.getInstance()
                                             .getCookie("https://moeshare.cc")
                                             .orEmpty()
-                                        if (url?.contains("login.php") == false && ck.contains("8017a_winduser=")) {
+                                        val clearance = Regex("""cf_clearance=([^;]+)""")
+                                            .find(ck)?.groupValues?.getOrNull(1).orEmpty()
+                                        val clearanceUpdated = clearance.isNotEmpty() && clearance != lastSyncedClearance
+                                        if (clearanceUpdated) {
+                                            lastSyncedClearance = clearance
+                                        }
+                                        if ((url?.contains("login.php") == false && ck.contains("8017a_winduser=")) || clearanceUpdated) {
                                             container.session.notifySessionChanged()
                                         }
                                     }

@@ -88,6 +88,14 @@ class ThreadDetailViewModel(
                     loadPage(_uiState.value.currentPage, forceRefresh = true)
                 }
         }
+        viewModelScope.launch {
+            prefs.bookmarks.collect { list ->
+                val marked = list.any { it.tid == tid }
+                if (_uiState.value.isBookmarked != marked) {
+                    _uiState.value = _uiState.value.copy(isBookmarked = marked)
+                }
+            }
+        }
     }
 
     fun jumpToLastRead() {
